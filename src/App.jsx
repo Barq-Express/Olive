@@ -5744,7 +5744,7 @@ function RegistrationModule({ db, save: saveRaw, user, onRefresh, readOnly = fal
 
       {isManager && <IntakeLinkMaker zones={Array.from(new Set([...(db.areas || []), ...regAreas, ...db.riders.map((r) => r.area).filter(Boolean)].map((z) => String(z).trim()).filter(Boolean))).sort()} />}
 
-      {(isManager || (user && user.regAgent)) && !readOnly && <SnoonuExport regs={regs} db={db} save={save} />}
+      {(isManager || (user && user.regAgent)) && !readOnly && <SnoonuExport regs={visibleRegs} db={db} save={save} agents={agents} agentName={agentName} lockTo={isManager ? undefined : myId} />}
 
       <Card className="p-4">
         <h3 className="font-bold text-slate-800 text-sm mb-2">{t("عدد الطلبات لكل موظف", "Requests per assignee")}</h3>
@@ -6766,17 +6766,22 @@ function exportSnoonuXlsx(rows, linkCols, name) {
   XLSX.writeFile(wb, `${name}.xlsx`);
 }
 
-function SnoonuExport({ regs, db, save }) {
+function SnoonuExport({ regs, db, save, agents = [], agentName = (x) => x, lockTo }) {
   const [busy, setBusy] = useState(false);
   const [scope, setScope] = useState("new");
   const [zoneF, setZoneF] = useState("all");
+  // تصدير حسب الموظف: المدير يختار أي موظف، والموظف العادي يشوف مناديبه بس (lockTo)
+  const [empF, setEmpF] = useState(lockTo ? "locked" : "all");
   const zonesAll = Array.from(new Set(regs.map((r) => (r.wilaya || "").trim()).filter(Boolean))).sort();
   const ready = regs.filter((r) => regStatus(r) === "ready");
-  const pick = ready.filter((r) => (scope === "new" ? !r.snoonuExportedAt : true) && (zoneF === "all" || (r.wilaya || "").trim() === zoneF));
-  const markSent = (ids) => save({ ...db, registrations: regs.map((r) => (ids.includes(r.id) ? { ...r, snoonuExportedAt: todayStr() } : r)) });
+  const inEmp = (r) => lockTo ? true : (empF === "all" || (empF === "none" ? !r.assignee : r.assignee === empF));
+  const pick = ready.filter((r) => (scope === "new" ? !r.snoonuExportedAt : true) && (zoneF === "all" || (r.wilaya || "").trim() === zoneF) && inEmp(r));
+  // الحفظ دائماً على القائمة الكاملة (وإلا ينحذف مناديب غيره)
+  const markSent = (ids) => save({ ...db, registrations: (db.registrations || []).map((r) => (ids.includes(r.id) ? { ...r, snoonuExportedAt: todayStr() } : r)) });
   const markAllReady = () => {
-    if (!ready.length) return;
-    if (window.confirm(t("تعليم " + ready.length + " مندوب جاهز كـ «تم إرسالهم لسنونو»؟ ما راح ينصدّرون مرة ثانية في «الجدد فقط».", "Mark " + ready.length + " ready riders as already sent to Snoonu?"))) markSent(ready.map((r) => r.id));
+    const list = ready.filter(inEmp);
+    if (!list.length) return;
+    if (window.confirm(t("تعليم " + list.length + " مندوب جاهز كـ «تم إرسالهم لسنونو»؟ ما راح ينصدّرون مرة ثانية في «الجدد فقط».", "Mark " + list.length + " ready riders as already sent to Snoonu?"))) markSent(list.map((r) => r.id));
   };
   const run = async () => {
     if (!pick.length || busy) return;
@@ -6807,7 +6812,8 @@ function SnoonuExport({ regs, db, save }) {
         INTAKE_DOCS.forEach(([k]) => { row[SNOONU_DOC_HEADERS[k]] = (r.docs && r.docs[k] && urls[r.docs[k]]) || ""; });
         return row;
       });
-      exportSnoonuXlsx(rows, Object.values(SNOONU_DOC_HEADERS), "Snoonu_Riders_" + (zoneF === "all" ? "All" : zoneF) + "_" + todayStr());
+      const empName = empF === "all" ? "All" : empF === "none" ? "NoAssignee" : String(agentName(empF) || "").replace(/[^\w؀-ۿ]+/g, "_");
+      exportSnoonuXlsx(rows, Object.values(SNOONU_DOC_HEADERS), "Snoonu_Riders_" + empName + "_" + (zoneF === "all" ? "All" : zoneF) + "_" + todayStr());
       markSent(pick.map((r) => r.id));
     } catch (e) {
       alert(t("تعذّر إنشاء التصدير، حاول مرة أخرى.", "Export failed, try again."));
@@ -6824,6 +6830,7 @@ function SnoonuExport({ regs, db, save }) {
         </div>
       </div>
       <div className="flex gap-2 flex-wrap items-end">
+        {!lockTo && <Field label={t("الموظف", "Employee")}><select className={inputCls} value={empF} onChange={(e) => setEmpF(e.target.value)}><option value="all">{t("كل الموظفين (مدموج)", "All employees (merged)")}</option>{agents.map((s) => <option key={s.id} value={s.id}>{s.name} ({ready.filter((r) => r.assignee === s.id).length})</option>)}<option value="none">{t("بدون موظف", "No employee")} ({ready.filter((r) => !r.assignee).length})</option></select></Field>}
         <Field label={t("المنطقة", "Zone")}><select className={inputCls} value={zoneF} onChange={(e) => setZoneF(e.target.value)}><option value="all">{t("كل المناطق", "All zones")}</option>{zonesAll.map((z) => <option key={z} value={z}>{z}</option>)}</select></Field>
         <Btn onClick={run} disabled={!pick.length || busy}>{busy ? t("جاري التجهيز...", "Preparing...") : t("تحميل Excel", "Download Excel")} ({pick.length})</Btn>
         <Btn kind="ghost" onClick={markAllReady} disabled={!ready.length}>{t("تعليم الجاهزين الحاليين كمُرسلين", "Mark current ready as sent")}</Btn>
