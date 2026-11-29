@@ -789,7 +789,8 @@ function riderMoneyRange(db, riderId, from, to, typeF) {
   const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
   // إذا فيه نوع محدد: نحسب الطلبات والـ COD بس للأيام اللي كان فيها المندوب بهذا النوع
   const rdrObj = (db.riders || []).find((x) => x.id === riderId);
-  const okT = (im) => !typeF || !rdrObj || typeOnDate(rdrObj, im.date) === typeF;
+  // "all" = بدون فلتر نوع (كان يفلتر على كلمة all فيرجع أصفار)
+  const okT = (im) => !typeF || typeF === "all" || !rdrObj || typeOnDate(rdrObj, im.date) === typeF;
   const inRange = (d) => { const s = String(d || "").slice(0, 10); if (!s) return false; if (from && s < from) return false; if (to && s > to) return false; return true; };
   // COD الكلي = مجموع transferDue من الشيتات ضمن المدة + تعديلات COD المعتمدة ضمن المدة
   const orderCod = db.imports.filter((im) => inRange(im.date) && okT(im)).reduce((a, im) => { const rr = im.results.find((x) => x.riderId === riderId); return a + (rr ? (Number(rr.transferDue) || 0) : 0); }, 0);
