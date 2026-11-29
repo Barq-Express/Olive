@@ -2510,89 +2510,127 @@ function AttendanceTab({ company, db, save }) {
   const [areaF, setAreaF] = useState("all");
   const dates = Array.from(new Set(db.imports.filter((im) => im.company === company).map((im) => im.date))).sort().reverse();
   const [date, setDate] = useState(dates[0] || todayStr());
+  // وضع الفترة: من - إلى (يعرض كل يوم بصفوفه: التاريخ + الـ ID + الاسم + الهاتف + المنطقة ...)
+  const [rangeOn, setRangeOn] = useState(false);
+  const [fromD, setFromD] = useState(dates[0] || todayStr());
+  const [toD, setToD] = useState(dates[0] || todayStr());
+  const RANGE_MAX = 62;
   const areas = Array.from(new Set(db.riders.filter((r) => r.company === company).map((r) => r.area).filter(Boolean))).sort();
-  const hasFile = db.imports.some((im) => im.company === company && im.date === date);
-  const presentOn = (rid) => db.imports.some((im) => im.company === company && im.date === date && im.results.some((r) => r.riderId === rid && (r.orders > 0 || r.cod > 0 || Number(r.hours) > 0))) || !!db.attendance[rid + ":" + date];
-  const excuseOf = (rid) => (db.excuses || {})[rid + ":" + date];
-  const perfOn = (rid) => { for (const im of db.imports) { if (im.company === company && im.date === date) { const rr = im.results.find((x) => x.riderId === rid); if (rr) return { hours: Number(rr.hours) || 0, accept: pctAccept(rr.accept), orders: Number(rr.orders) || 0 }; } } return { hours: 0, accept: 0, orders: 0 }; };
+  const hasFileAt = (d) => db.imports.some((im) => im.company === company && im.date === d);
+  const presentAt = (rid, d) => db.imports.some((im) => im.company === company && im.date === d && im.results.some((r) => r.riderId === rid && (r.orders > 0 || r.cod > 0 || Number(r.hours) > 0))) || !!db.attendance[rid + ":" + d];
+  const excuseAt = (rid, d) => (db.excuses || {})[rid + ":" + d];
+  const perfAt = (rid, d) => { for (const im of db.imports) { if (im.company === company && im.date === d) { const rr = im.results.find((x) => x.riderId === rid); if (rr) return { hours: Number(rr.hours) || 0, accept: pctAccept(rr.accept), orders: Number(rr.orders) || 0 }; } } return { hours: 0, accept: 0, orders: 0 }; };
+  // الغياب = اللي عليه شفت في هذا اليوم ولم يداوم. الفريلانسر النشط مفروض يشتغل كل يوم
+  const schedAt = (r, d) => (r.type === "Freelancer" ? r.status === "Active" : (r.shiftDays || []).includes(DAY_CODES[new Date(d + "T12:00:00+04:00").getDay()]));
+  const dayList = (a, b) => {
+    if (!a || !b) return [];
+    const lo = a <= b ? a : b; const hi = a <= b ? b : a;
+    const out = []; const d = new Date(lo + "T12:00:00Z"); const e = new Date(hi + "T12:00:00Z");
+    while (d <= e && out.length < RANGE_MAX) { out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); }
+    return out;
+  };
+  const days = rangeOn ? dayList(fromD, toD) : [date];
+  const spanDays = (fromD && toD) ? Math.round(Math.abs(new Date(toD + "T12:00:00Z") - new Date(fromD + "T12:00:00Z")) / 86400000) + 1 : 0;
   const [excuseFor, setExcuseFor] = useState(null);
   const [exType, setExType] = useState("sick");
   const [exNote, setExNote] = useState("");
-  const openExcuse = (r) => { const ex = excuseOf(r.id); setExcuseFor(r); setExType(ex ? ex.type : "sick"); setExNote(ex ? (ex.note || "") : ""); };
+  const openExcuse = (r) => { const ex = excuseAt(r.id, r.day); setExcuseFor(r); setExType(ex ? ex.type : "sick"); setExNote(ex ? (ex.note || "") : ""); };
   const saveExcuse = () => {
-    save({ ...db, excuses: { ...(db.excuses || {}), [excuseFor.id + ":" + date]: { type: exType, note: exNote.trim(), at: todayStr() } } });
+    save({ ...db, excuses: { ...(db.excuses || {}), [excuseFor.id + ":" + excuseFor.day]: { type: exType, note: exNote.trim(), at: todayStr() } } });
     setExcuseFor(null);
   };
-  const removeExcuse = (rid) => { const ex = { ...(db.excuses || {}) }; delete ex[rid + ":" + date]; save({ ...db, excuses: ex }); };
+  const removeExcuse = (rid, d) => { const ex = { ...(db.excuses || {}) }; delete ex[rid + ":" + d]; save({ ...db, excuses: ex }); };
   const toggle = (rid) => {
-    if (hasFile) return;
+    if (hasFileAt(date)) return;
     const key = rid + ":" + date; const att = { ...db.attendance };
     if (att[key]) delete att[key]; else att[key] = true;
     save({ ...db, attendance: att });
   };
   const base = db.riders.filter((r) => r.company === company);
-  // الغياب = اللي عليه شفت في هذا اليوم ولم يداوم. اللي ما عليه شفت ذاك اليوم ما يُحسب غايب
-  // الفريلانسر النشط: مفروض يشتغل كل يوم، فإذا ما سجّل حضور يحسب غايب (ما عنده شفتات محددة)
-  const schedOn = (r) => (r.type === "Freelancer" ? r.status === "Active" : (r.shiftDays || []).includes(DAY_CODES[new Date(date + "T12:00:00+04:00").getDay()]));
-  const rows = base.map((r) => ({ ...r, present: presentOn(r.id) })).filter((r) => (
+  const allRows = days.flatMap((d) => base.map((r) => ({ ...r, day: d, present: presentAt(r.id, d) })));
+  const rows = allRows.filter((r) => (
     (r.name.includes(q) || (r.phone || "").includes(q) || (r.companyId || "").includes(q)) &&
     (typeF === "all" || r.type === typeF) &&
     (areaF === "all" || (r.area || "") === areaF) &&
     (statusF === "all"
       || (statusF === "present" && r.present)
-      || (statusF === "absent" && !r.present && schedOn(r))
-      || (statusF === "excused" && !r.present && schedOn(r) && !!excuseOf(r.id))
-      || (statusF === "unexcused" && !r.present && schedOn(r) && !excuseOf(r.id))
-      || (statusF === "below" && r.type === "Full Time" && (() => { const p = perfOn(r.id); return (p.accept > 0 && p.accept < ACCEPT_MIN) || (p.hours > 0 && p.hours < HOURS_MIN); })()))
+      || (statusF === "absent" && !r.present && schedAt(r, r.day))
+      || (statusF === "excused" && !r.present && schedAt(r, r.day) && !!excuseAt(r.id, r.day))
+      || (statusF === "unexcused" && !r.present && schedAt(r, r.day) && !excuseAt(r.id, r.day))
+      || (statusF === "below" && r.type === "Full Time" && (() => { const p = perfAt(r.id, r.day); return (p.accept > 0 && p.accept < ACCEPT_MIN) || (p.hours > 0 && p.hours < HOURS_MIN); })()))
   ));
-  const presentCount = base.filter((r) => presentOn(r.id)).length;
+  const presentCount = allRows.filter((r) => r.present).length;
+  const absentCount = allRows.filter((r) => !r.present && schedAt(r, r.day)).length;
+  const heads = [...(rangeOn ? [tr("التاريخ")] : []), tr("المندوب"), "ID", tr("الهاتف"), tr("المنطقة"), tr("النوع"), t("الحالة", "Status"), t("الطلبات", "Orders"), t("الأداء (فول تايم)", "Performance (FT)"), t("العذر", "Excuse")];
 
   return (
     <Card className="p-5">
       <div className="flex items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-2"><CalendarCheck size={18} /> <h3 className="font-bold text-slate-800">{t("الحضور والغياب", "Attendance")} — {cLabel(company)}</h3></div>
-        <Btn kind="ghost" size="sm" onClick={() => exportExcel(rows.map((r) => { const ex = excuseOf(r.id); return { المندوب: r.name, الهاتف: r.phone, ID: r.companyId || "", المنطقة: r.area || "", النوع: r.type, الحالة: r.present ? tr("حاضر") : tr("غايب"), العذر: r.present ? "" : (ex ? excuseLabel(ex.type) : tr("بدون عذر")), ملاحظة_العذر: ex ? (ex.note || "") : "", معدل_القبول: r.type === "Full Time" ? perfOn(r.id).accept : "", ساعات_العمل: r.type === "Full Time" ? perfOn(r.id).hours : "", وقت_الشفت: (r.shiftStart || "") + (r.shiftEnd ? " - " + r.shiftEnd : ""), البنك: r.bankName || "", الحساب: r.bank || "" }; }), "Attendance_" + company + "_" + date)}><Download size={14} /> Excel</Btn>
+        <Btn kind="ghost" size="sm" onClick={() => exportExcel(rows.map((r) => { const ex = excuseAt(r.id, r.day); return { التاريخ: r.day, المندوب: r.name, الهاتف: r.phone, ID: r.companyId || "", المنطقة: r.area || "", النوع: r.type, الحالة: r.present ? tr("حاضر") : tr("غايب"), العذر: r.present ? "" : (ex ? excuseLabel(ex.type) : tr("بدون عذر")), ملاحظة_العذر: ex ? (ex.note || "") : "", معدل_القبول: r.type === "Full Time" ? perfAt(r.id, r.day).accept : "", ساعات_العمل: r.type === "Full Time" ? perfAt(r.id, r.day).hours : "", وقت_الشفت: (r.shiftStart || "") + (r.shiftEnd ? " - " + r.shiftEnd : ""), البنك: r.bankName || "", الحساب: r.bank || "" }; }), "Attendance_" + company + "_" + (rangeOn ? fromD + "_" + toD : date))}><Download size={14} /> Excel</Btn>
       </div>
 
-      <div className="grid md:grid-cols-5 gap-2 mb-4">
-        <Field label={t("التاريخ", "Date")}>
-          {dates.length > 0
-            ? <select className={inputCls} value={date} onChange={(e) => setDate(e.target.value)}>{dates.map((d) => <option key={d} value={d}>{d}</option>)}</select>
-            : <input type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} />}
+      <div className="grid md:grid-cols-6 gap-2 mb-4">
+        <Field label={t("نوع الفترة", "Period")}>
+          <div className="flex gap-1">
+            <button type="button" onClick={() => setRangeOn(false)} className="flex-1 rounded-lg px-2 py-2 text-xs font-semibold border" style={{ background: !rangeOn ? BRAND.blue : "#fff", color: !rangeOn ? "#fff" : "#475569", borderColor: "#e2e8f0" }}>{t("يوم واحد", "One day")}</button>
+            <button type="button" onClick={() => { setFromD(date); setToD(date); setRangeOn(true); }} className="flex-1 rounded-lg px-2 py-2 text-xs font-semibold border" style={{ background: rangeOn ? BRAND.blue : "#fff", color: rangeOn ? "#fff" : "#475569", borderColor: "#e2e8f0" }}>{t("من - إلى", "From - To")}</button>
+          </div>
         </Field>
+        {rangeOn ? (
+          <>
+            <Field label={t("من", "From")}><input type="date" dir="ltr" className={inputCls} value={fromD} onChange={(e) => setFromD(e.target.value)} /></Field>
+            <Field label={t("إلى", "To")}><input type="date" dir="ltr" className={inputCls} value={toD} onChange={(e) => setToD(e.target.value)} /></Field>
+          </>
+        ) : (
+          <Field label={t("التاريخ", "Date")}>
+            {dates.length > 0
+              ? <select className={inputCls} value={date} onChange={(e) => setDate(e.target.value)}>{dates.map((d) => <option key={d} value={d}>{d}</option>)}</select>
+              : <input type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} />}
+          </Field>
+        )}
         <Field label={t("الحالة", "Status")}><select className={inputCls} value={statusF} onChange={(e) => setStatusF(e.target.value)}><option value="all">{t("الكل", "All")}</option><option value="present">{t("حاضر", "Present")}</option><option value="absent">{t("غايب", "Absent")}</option><option value="excused">{t("غايب بعذر", "Absent (excused)")}</option><option value="unexcused">{t("غايب بدون عذر", "Absent (no excuse)")}</option><option value="below">{t("أداء دون المستوى", "Below target")}</option></select></Field>
         <Field label={t("النوع", "Type")}><select className={inputCls} value={typeF} onChange={(e) => setTypeF(e.target.value)}><option value="all">{t("الكل", "All")}</option><option value="Freelancer">Freelancer</option><option value="Full Time">Full Time</option></select></Field>
         <Field label={t("المنطقة", "Area")}><select className={inputCls} value={areaF} onChange={(e) => setAreaF(e.target.value)}><option value="all">{t("كل المناطق", "All Areas")}</option>{areas.map((a) => <option key={a} value={a}>{a}</option>)}</select></Field>
         <Field label={t("بحث", "Search")}><input className={inputCls} placeholder={t("اسم / رقم / ID", "name / phone / ID")} value={q} onChange={(e) => setQ(e.target.value)} /></Field>
       </div>
 
+      {rangeOn && (
+        <p className="text-xs text-slate-500 mb-3">
+          {spanDays > RANGE_MAX
+            ? t("الفترة أطول من " + RANGE_MAX + " يوم، يعرض أول " + RANGE_MAX + " يوم بس.", "Range is longer than " + RANGE_MAX + " days; showing the first " + RANGE_MAX + " days only.")
+            : t("كل يوم يطلع بصفوفه. تعديل الحضور يكون من وضع يوم واحد، والأعذار تقدر تعدّلها من هنا.", "Each day is listed with its rows. Attendance can be changed in one-day mode; excuses can be edited here.")}
+        </p>
+      )}
+
       <div className="flex gap-4 text-xs mb-3">
         <span style={{ color: "#0f9d58" }}>{t("حاضر", "Present")}: <b>{presentCount}</b></span>
-        <span style={{ color: "#c0341d" }}>{t("غايب", "Absent")}: <b>{base.filter((r) => schedOn(r) && !presentOn(r.id)).length}</b></span>
-        {!hasFile && <span className="text-slate-400">{t("لا يوجد ملف لهذا اليوم — يمكن التسجيل اليدوي", "No file for this day — manual marking allowed")}</span>}
+        <span style={{ color: "#c0341d" }}>{t("غايب", "Absent")}: <b>{absentCount}</b></span>
+        {!rangeOn && !hasFileAt(date) && <span className="text-slate-400">{t("لا يوجد ملف لهذا اليوم — يمكن التسجيل اليدوي", "No file for this day — manual marking allowed")}</span>}
       </div>
 
       <div className="overflow-x-auto">
         <table className="w-full text-sm whitespace-nowrap">
           <thead><tr className="text-start text-slate-500 text-xs bg-slate-50 border-b border-slate-200">
-            {[tr("المندوب"), "ID", tr("الهاتف"), tr("المنطقة"), tr("النوع"), t("الحالة", "Status"), t("الطلبات", "Orders"), t("الأداء (فول تايم)", "Performance (FT)"), t("العذر", "Excuse")].map((h) => <th key={h} className="py-3 px-3 font-semibold">{h}</th>)}
+            {heads.map((h, hi) => <th key={hi} className="py-3 px-3 font-semibold">{h}</th>)}
           </tr></thead>
           <tbody>
             {rows.slice((apage - 1) * APER, apage * APER).map((r) => (
-              <tr key={r.id} className="border-b border-slate-50 hover:bg-slate-50">
+              <tr key={r.day + ":" + r.id} className="border-b border-slate-50 hover:bg-slate-50">
+                {rangeOn && <td className="py-3 px-3 font-semibold text-slate-700" dir="ltr">{r.day}</td>}
                 <td className="py-3 px-3 font-semibold text-slate-800">{r.name}</td>
                 <td className="px-3 text-slate-500" dir="ltr">{r.companyId || "—"}</td>
                 <td className="px-3 text-slate-600" dir="ltr">{r.phone}</td>
                 <td className="px-3 text-slate-600">{r.area || "—"}</td>
                 <td className="px-3 text-slate-600">{r.type === "Freelancer" ? "Freelancer" : "Full Time"}</td>
                 <td className="px-3">
-                  <button onClick={() => toggle(r.id)} disabled={hasFile} className="font-semibold text-xs px-2 py-1 rounded-lg" style={{ background: r.present ? "#0f9d5822" : "#c0341d22", color: r.present ? "#0f9d58" : "#c0341d", cursor: hasFile ? "default" : "pointer" }}>
+                  <button onClick={() => toggle(r.id)} disabled={rangeOn || hasFileAt(r.day)} className="font-semibold text-xs px-2 py-1 rounded-lg" style={{ background: r.present ? "#0f9d5822" : "#c0341d22", color: r.present ? "#0f9d58" : "#c0341d", cursor: (rangeOn || hasFileAt(r.day)) ? "default" : "pointer" }}>
                     {r.present ? t("حاضر ✓", "Present ✓") : t("غايب ✗", "Absent ✗")}
                   </button>
                 </td>
-                <td className="px-3 text-sm font-semibold">{r.present ? (() => { const o = perfOn(r.id).orders; const red = o < 5; return <span style={{ color: red ? "#c0341d" : "#0f9d58" }}>{o}{red ? " 🔴" : ""}</span>; })() : <span className="text-slate-300">—</span>}</td>
+                <td className="px-3 text-sm font-semibold">{r.present ? (() => { const o = perfAt(r.id, r.day).orders; const red = o < 5; return <span style={{ color: red ? "#c0341d" : "#0f9d58" }}>{o}{red ? " 🔴" : ""}</span>; })() : <span className="text-slate-300">—</span>}</td>
                 <td className="px-3">
-                  {r.type === "Full Time" ? (() => { const p = perfOn(r.id); if (!p.hours && !p.accept) return <span className="text-slate-300">—</span>; const hRed = p.hours > 0 && p.hours < HOURS_MIN; const aRed = p.accept > 0 && p.accept < ACCEPT_MIN; return (
+                  {r.type === "Full Time" ? (() => { const p = perfAt(r.id, r.day); if (!p.hours && !p.accept) return <span className="text-slate-300">—</span>; const hRed = p.hours > 0 && p.hours < HOURS_MIN; const aRed = p.accept > 0 && p.accept < ACCEPT_MIN; return (
                     <span className="text-xs font-semibold inline-flex gap-2">
                       <span style={{ color: aRed ? "#c0341d" : "#0f9d58" }} title={t("معدل القبول", "Acceptance")}>{p.accept ? p.accept + "%" : "—"}{aRed ? " 🔴" : ""}</span>
                       <span style={{ color: hRed ? "#c0341d" : "#0f9d58" }} title={t("ساعات العمل", "Hours")}>{p.hours || "—"}{t("س", "h")}{hRed ? " 🔴" : ""}</span>
@@ -2600,13 +2638,13 @@ function AttendanceTab({ company, db, save }) {
                   ); })() : <span className="text-slate-300">—</span>}
                 </td>
                 <td className="px-3">
-                  {r.present ? <span className="text-slate-300">—</span> : (() => { const ex = excuseOf(r.id); return ex
-                    ? <span className="inline-flex items-center gap-2"><Pill color="#d97706">{excuseLabel(ex.type)}</Pill>{PERM_NOW.excuse === false ? null : <><button onClick={() => openExcuse(r)} className="text-xs text-slate-400">{t("تعديل", "edit")}</button><button onClick={() => removeExcuse(r.id)} className="text-xs text-red-500">✕</button></>}</span>
+                  {r.present ? <span className="text-slate-300">—</span> : (() => { const ex = excuseAt(r.id, r.day); return ex
+                    ? <span className="inline-flex items-center gap-2"><Pill color="#d97706">{excuseLabel(ex.type)}</Pill>{PERM_NOW.excuse === false ? null : <><button onClick={() => openExcuse(r)} className="text-xs text-slate-400">{t("تعديل", "edit")}</button><button onClick={() => removeExcuse(r.id, r.day)} className="text-xs text-red-500">✕</button></>}</span>
                     : (PERM_NOW.excuse === false ? <span className="text-xs text-slate-300">—</span> : <button onClick={() => openExcuse(r)} className="text-xs font-semibold px-2 py-1 rounded-lg" style={{ background: "#eef2ff", color: BRAND.blue }}>+ {t("إضافة عذر", "Add excuse")}</button>); })()}
                 </td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={8} className="py-8 text-center text-slate-400">{tr("لا نتائج")}</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={heads.length} className="py-8 text-center text-slate-400">{tr("لا نتائج")}</td></tr>}
           </tbody>
         </table>
         {rows.length > APER && (
@@ -2621,7 +2659,7 @@ function AttendanceTab({ company, db, save }) {
       <Modal open={!!excuseFor} onClose={() => setExcuseFor(null)} title={t("عذر غياب", "Absence Excuse")}>
         {excuseFor && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-600">{excuseFor.name} · <span dir="ltr">{date}</span></p>
+            <p className="text-sm text-slate-600">{excuseFor.name} · <span dir="ltr">{excuseFor.day}</span></p>
             <Field label={t("نوع العذر", "Excuse type")}><select className={inputCls} value={exType} onChange={(e) => setExType(e.target.value)}>{EXCUSE_TYPES.map((x) => <option key={x[0]} value={x[0]}>{t(x[1], x[2])}</option>)}</select></Field>
             <Field label={t("ملاحظة (اختياري)", "Note (optional)")}><textarea className={inputCls} rows={3} value={exNote} onChange={(e) => setExNote(e.target.value)} placeholder={t("تفاصيل العذر...", "excuse details...")} /></Field>
             <p className="text-xs text-slate-400">{t("رفع مستند الإجازة (PDF/صورة) سيتوفر قريباً.", "Uploading the leave document (PDF/image) will be available soon.")}</p>
