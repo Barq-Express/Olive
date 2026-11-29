@@ -2045,8 +2045,8 @@ function TransfersTab({ company, db, save, user, onRefresh }) {
           <thead><tr className="text-start text-slate-500 text-xs bg-slate-50 border-b border-slate-200">{[tr("المندوب"), "ID", t("الموظف المسؤول", "Agent"), t("COD الكلي", "Total COD"), t("المحوّل", "Transferred"), t("قيد المراجعة", "Under review"), t("خصم الراتب", "Salary Ded."), t("المتبقي", "Remaining"), t("الحالة", "Status"), t("إجراء", "Action")].map((h) => <th key={h} className="py-2.5 px-3 font-semibold">{h}</th>)}</tr></thead>
           <tbody>
             {shownDue.map((x) => (
-              <tr key={x.r.id} className="border-b border-slate-50 hover:bg-slate-50">
-                <td className="py-2.5 px-3 font-semibold text-slate-800">{x.r.name}<div className="text-[11px] text-slate-400" dir="ltr">{x.r.phone}</div></td>
+              <tr key={x.r.id} className="border-b border-slate-50 hover:bg-slate-50" style={x.m.owed > 15 ? { background: "#fee2e2" } : undefined}>
+                <td className="py-2.5 px-3 font-semibold text-slate-800" style={x.m.owed > 15 ? { color: "#b91c1c" } : undefined}>{x.r.name}<div className="text-[11px] text-slate-400" dir="ltr">{x.r.phone}</div></td>
                 <td className="px-3 text-slate-500">{x.r.companyId || "—"}</td>
                 <td className="px-3 text-slate-500">{agentName(x.r.id)}</td>
                 <td className="px-3">{omr(x.m.codToTransfer)}</td>
