@@ -5664,6 +5664,9 @@ function RegistrationModule({ db, save: saveRaw, user, onRefresh, readOnly = fal
     if (!regStepsDone(r)) return;
     // التحويل ما يصير إلا بعد إدخال الـ ID والباسوورد، والمندوب دائماً تحت سنونو
     if (!r.driverId || !r.password) return alert(tr("أدخل الـ ID والباسوورد أولاً قبل التحويل"));
+    // منع تكرار ID التطبيق: إذا موجود مندوب بنفس الـ ID ما نحوّل
+    const dupDriver = db.riders.find((x) => String(x.companyId || "").trim() === String(r.driverId).trim());
+    if (dupDriver) return alert(t("يوجد مندوب بنفس ID التطبيق (" + dupDriver.name + "). ما يقدر يتحول بنفس الرقم.", "A rider with the same app ID exists (" + dupDriver.name + "). Cannot convert with the same ID."));
     const rider = {
       id: uid(), name: r.fullName, phone: r.phone, companyId: r.driverId || "", civil: r.idNumber || "", area: r.wilaya || "",
       commission: "", company: "Snoonu", type: "Freelancer", joinDate: todayStr(), contractDate: "",
