@@ -644,6 +644,16 @@ const Btn = ({ children, onClick, kind = "primary", size = "md", className = "",
 const Card = ({ children, className = "", style }) => (
   <div style={style} className={`bg-white rounded-2xl border border-slate-200 ${className}`}>{children}</div>
 );
+// حقل تاريخ مع زر مسح (✕) يشتغل على كل المتصفحات، ويحل مشكلة زر Reset اللي ما يمسح
+const DateInput = ({ value, onChange, className, ...rest }) => {
+  const emit = (v) => { if (onChange) onChange({ target: { value: v } }); };
+  return (
+    <div className="relative">
+      <input type="date" {...rest} className={(className || "") + " pe-8"} value={value || ""} onChange={(e) => emit(e.target.value)} onInput={(e) => emit(e.target.value)} />
+      {value ? <button type="button" onClick={() => emit("")} className="absolute inset-y-0 end-2 my-auto h-5 text-slate-400 hover:text-red-500 text-sm leading-none" aria-label="clear date">✕</button> : null}
+    </div>
+  );
+};
 const Field = ({ label, children }) => (
   <label className="block"><span className="block text-xs font-semibold text-slate-500 mb-1">{label}</span>{children}</label>
 );
@@ -892,7 +902,7 @@ function ExcelImporter({ company, riders, onApply, onAddRider, onAddRiders, onAc
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" onChange={onFile}
           className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-semibold" />
         <Btn kind="ghost" onClick={downloadTemplate}><Download size={15} /> {t("تحميل نموذج", "Download Template")}</Btn>
-        <div className="mt-3 max-w-xs"><Field label={t("تاريخ الشيت", "Sheet Date")}><input type="date" className={inputCls} value={sheetDate} onChange={(e) => setSheetDate(e.target.value)} /></Field></div>
+        <div className="mt-3 max-w-xs"><Field label={t("تاريخ الشيت", "Sheet Date")}><DateInput  className={inputCls} value={sheetDate} onChange={(e) => setSheetDate(e.target.value)} /></Field></div>
       </div>
       {headers && (
         <div className="mt-5 border-t border-slate-100 pt-4">
@@ -1458,8 +1468,8 @@ function Riders({ db, save, company, user }) {
             <Field label={tr("الشركة")}><select className={inputCls} value={editing.company} disabled={!!company} onChange={(e) => setEditing({ ...editing, company: e.target.value })}>{COMPANIES.map((c) => <option key={c} value={c}>{cLabel(c)}</option>)}</select></Field>
             <Field label={tr("النوع")}><select className={inputCls} value={editing.type} onChange={(e) => setEditing({ ...editing, type: e.target.value })}><option value="Freelancer">Freelancer</option><option value="Full Time">Full Time</option></select></Field>
             <Field label={tr("الحالة")}><select className={inputCls} value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value })}><option value="Active">Active</option><option value="Inactive">Inactive</option></select></Field>
-            <Field label={t("تاريخ الانضمام", "Join Date")}><input type="date" className={inputCls} value={editing.joinDate || ""} onChange={(e) => setEditing({ ...editing, joinDate: e.target.value })} /></Field>
-            <Field label={t("تاريخ توقيع العقد", "Contract Sign Date")}><input type="date" className={inputCls} value={editing.contractDate || ""} onChange={(e) => setEditing({ ...editing, contractDate: e.target.value })} /></Field>
+            <Field label={t("تاريخ الانضمام", "Join Date")}><DateInput  className={inputCls} value={editing.joinDate || ""} onChange={(e) => setEditing({ ...editing, joinDate: e.target.value })} /></Field>
+            <Field label={t("تاريخ توقيع العقد", "Contract Sign Date")}><DateInput  className={inputCls} value={editing.contractDate || ""} onChange={(e) => setEditing({ ...editing, contractDate: e.target.value })} /></Field>
             {(!editing.id || (user && user.role === "Admin")) && <Field label={editing.id ? tr("كلمة مرور المندوب") : t("كلمة المرور الأولية", "Initial Password")}><input className={inputCls} value={editing.password} onChange={(e) => setEditing({ ...editing, password: e.target.value })} /></Field>}
             <Field label={t("البريد الإلكتروني (للإشعارات)", "Email (for notifications)")}><input className={inputCls} dir="ltr" value={editing.email || ""} onChange={(e) => setEditing({ ...editing, email: e.target.value })} placeholder="rider@email.com" /></Field>
             <Field label={t("موظف التحويلات (COD)", "Transfers Agent (COD)")}><select className={inputCls} value={editing.codAgent || ""} onChange={(e) => setEditing({ ...editing, codAgent: e.target.value })}><option value="">{t("— غير محدد —", "— none —")}</option>{Object.entries({ ...STAFF_BY_EMAIL, ...(db.staff || {}) }).filter(([, p]) => p && p.codAgentPerm).map(([em, p]) => <option key={em} value={em}>{(p && p.name) || em}</option>)}</select></Field>
@@ -1579,8 +1589,8 @@ function OrdersTab({ company, db, save, user }) {
             <input className={inputCls + " mb-1"} placeholder={t("ابحث بالاسم / الهاتف / ID", "search name / phone / ID")} value={hRiderQ} onChange={(e) => setHRiderQ(e.target.value)} />
             <select className={inputCls} value={hRider} onChange={(e) => setHRider(e.target.value)}><option value="all">{t("كل المناديب (إجمالي)", "All riders (total)")}</option>{hRiderList.map((r) => <option key={r.id} value={r.id}>{r.name}{r.companyId ? " — " + r.companyId : ""}</option>)}</select>
           </Field>
-          <Field label={t("من تاريخ", "From")}><input type="date" className={inputCls} value={hFrom} onChange={(e) => setHFrom(e.target.value)} /></Field>
-          <Field label={t("إلى تاريخ", "To")}><input type="date" className={inputCls} value={hTo} onChange={(e) => setHTo(e.target.value)} /></Field>
+          <Field label={t("من تاريخ", "From")}><DateInput  className={inputCls} value={hFrom} onChange={(e) => setHFrom(e.target.value)} /></Field>
+          <Field label={t("إلى تاريخ", "To")}><DateInput  className={inputCls} value={hTo} onChange={(e) => setHTo(e.target.value)} /></Field>
           <Field label={t("نوع المندوب", "Rider type")}><select className={inputCls} value={hType} onChange={(e) => setHType(e.target.value)}><option value="all">{t("الكل", "All")}</option><option value="Freelancer">{t("فريلانسر", "Freelancer")}</option><option value="Full Time">{t("فول تايم", "Full Time")}</option><option value="Under Training">{t("تحت التدريب", "Under Training")}</option></select></Field>
           <Field label={t("المنطقة", "Area")}><select className={inputCls} value={hArea} onChange={(e) => setHArea(e.target.value)}><option value="all">{t("كل المناطق", "All areas")}</option>{ordAreas.map((a) => <option key={a} value={a}>{a}</option>)}</select></Field>
           <div className="flex items-end">{(hFrom || hTo || hRider !== "all" || hRiderQ || hType !== "all" || hArea !== "all") && <Btn kind="ghost" onClick={() => { setHRider("all"); setHFrom(""); setHTo(""); setHRiderQ(""); setHType("all"); setHArea("all"); }}>{t("مسح", "Clear")}</Btn>}</div>
@@ -1681,7 +1691,7 @@ function OrdersTab({ company, db, save, user }) {
       <Modal open={!!editImp} onClose={() => setEditImp(null)} title={t("تعديل الشيت", "Edit Sheet")} wide>
         {editImp && (
           <div className="space-y-4">
-            <div className="max-w-xs"><Field label={t("تاريخ الشيت", "Sheet Date")}><input type="date" className={inputCls} value={editImp.date} onChange={(e) => setEditImp({ ...editImp, date: e.target.value })} /></Field></div>
+            <div className="max-w-xs"><Field label={t("تاريخ الشيت", "Sheet Date")}><DateInput  className={inputCls} value={editImp.date} onChange={(e) => setEditImp({ ...editImp, date: e.target.value })} /></Field></div>
             <div className="flex items-end gap-2 flex-wrap">
               <div className="flex-1 min-w-[200px]"><Field label={t("إضافة مندوب للشيت", "Add rider to sheet")}>
                 <input className={inputCls + " mb-2"} placeholder={t("ابحث بالـ ID أو الاسم أو الهاتف", "Search by ID, name or phone")} value={addImpQ} onChange={(e) => setAddImpQ(e.target.value)} />
@@ -2026,8 +2036,8 @@ function TransfersTab({ company, db, save, user, onRefresh }) {
             <select value={typeDue} onChange={(e) => setTypeDue(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="all">{t("كل الأنواع", "All types")}</option><option value="Full Time">{t("فول تايم", "Full Time")}</option><option value="Freelancer">{t("فريلانسر", "Freelancer")}</option></select>
             <select value={natDue} onChange={(e) => setNatDue(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="all">{t("كل الجنسيات", "All nationalities")}</option><option value="omani">{t("عمانيين", "Omani")}</option><option value="foreign">{t("أجانب", "Foreign")}</option><option value="unknown">{t("غير محدد", "Unspecified")}</option></select>
             <select value={monthSel} onChange={(e) => pickMonth(e.target.value)} className="rounded-lg border px-3 py-2 text-sm font-semibold" style={{ borderColor: monthSel ? BRAND.orange : "#cbd5e1", color: monthSel ? BRAND.orange : undefined }}><option value="">{t("كل الشهور (تراكمي)", "All months (total)")}</option>{availMonths.map((m) => <option key={m} value={m}>{m}</option>)}</select>
-            <input type="date" value={dueFrom} onChange={(e) => { setDueFrom(e.target.value); setMonthSel(""); }} title={t("من تاريخ", "From date")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            <input type="date" value={dueTo} onChange={(e) => { setDueTo(e.target.value); setMonthSel(""); }} title={t("إلى تاريخ", "To date")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <DateInput  value={dueFrom} onChange={(e) => { setDueFrom(e.target.value); setMonthSel(""); }} title={t("من تاريخ", "From date")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <DateInput  value={dueTo} onChange={(e) => { setDueTo(e.target.value); setMonthSel(""); }} title={t("إلى تاريخ", "To date")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
             {(dueFrom || dueTo) && <button onClick={() => { setDueFrom(""); setDueTo(""); setMonthSel(""); }} className="text-xs font-semibold text-slate-500 px-2">{t("مسح", "Clear")}</button>}
             <Btn kind="ghost" size="sm" onClick={() => { const STAR = { review: "قيد المراجعة", approved: "تم التحويل", rejected: "مرفوض", pending: "لم يحوّل" }; exportExcel(shownDue.map((x) => { const r3 = (n) => { const v = Math.round((Number(n) || 0) * 1000) / 1000; return Math.abs(v) < 0.01 ? 0 : v; }; return { المندوب: x.r.name, الهاتف: x.r.phone, ID: x.r.companyId || "", "COD_الكلي": r3(x.m.codToTransfer), المحوّل_المعتمد: r3(x.m.transferred), قيد_المراجعة: r3(x.m.pendingAmt), خصم_الراتب: r3(x.m.codDed), المتبقي: r3(x.m.owed), الحالة: STAR[x.key] || x.label }; }), "COD_Dues_" + company); }}><Download size={14} /> Excel ({shownDue.length})</Btn>
           </div>
@@ -2075,8 +2085,8 @@ function TransfersTab({ company, db, save, user, onRefresh }) {
             <select value={agentFT} onChange={(e) => { setAgentFT(e.target.value); setPage(1); }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="all">{t("كل الموظفين", "All agents")}</option>{staffList.map((s) => <option key={s.email} value={s.email}>{s.name}</option>)}<option value="none">{t("بدون موظف", "Unassigned")}</option></select>
             <select value={typeFT} onChange={(e) => { setTypeFT(e.target.value); setPage(1); }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="all">{t("كل الأنواع", "All types")}</option><option value="Full Time">{t("فول تايم", "Full Time")}</option><option value="Freelancer">{t("فريلانسر", "Freelancer")}</option></select>
             <select value={natFT} onChange={(e) => { setNatFT(e.target.value); setPage(1); }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="all">{t("كل الجنسيات", "All nationalities")}</option><option value="omani">{t("عمانيين", "Omani")}</option><option value="foreign">{t("أجانب", "Foreign")}</option><option value="unknown">{t("غير محدد", "Unspecified")}</option></select>
-            <input type="date" value={txFrom} onChange={(e) => { setTxFrom(e.target.value); setPage(1); }} title={t("من تاريخ التحويل", "From transfer date")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            <input type="date" value={txTo} onChange={(e) => { setTxTo(e.target.value); setPage(1); }} title={t("إلى تاريخ التحويل", "To transfer date")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <DateInput  value={txFrom} onChange={(e) => { setTxFrom(e.target.value); setPage(1); }} title={t("من تاريخ التحويل", "From transfer date")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <DateInput  value={txTo} onChange={(e) => { setTxTo(e.target.value); setPage(1); }} title={t("إلى تاريخ التحويل", "To transfer date")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
             {(txFrom || txTo) && <button onClick={() => { setTxFrom(""); setTxTo(""); setPage(1); }} className="text-xs font-semibold text-slate-500 px-2">{t("مسح التاريخ", "Clear dates")}</button>}
           </div>
           <Btn kind="ghost" size="sm" onClick={() => exportExcel(list.map((tf) => ({ المندوب: riderName(tf.riderId), الهاتف: riderPhone(tf.riderId), ID: riderCompanyId(tf.riderId), المبلغ: tf.amount, المرجع: tf.reference, تاريخ_الإيصال: tf.date, وقت_الرفع: tf.submittedAt || "", الحالة: tf.status, التصنيف: tf.reconLabel || "", الموظف: tf.decidedBy || "" })), `Transfers_${company}`)}><Download size={14} /> Excel</Btn>
@@ -2172,8 +2182,8 @@ function TransfersTab({ company, db, save, user, onRefresh }) {
             <div className="relative"><Search size={15} className="absolute right-3 top-2.5 text-slate-400" /><input className="rounded-lg border border-slate-300 px-3 py-2 text-sm w-52 pr-9 pl-3" placeholder={t("بحث: اسم / هاتف / ID", "name / phone / ID")} value={histQ} onChange={(e) => setHistQ(e.target.value)} /></div>
             <select value={histKind} onChange={(e) => setHistKind(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="all">{t("كل الأنواع", "All types")}</option><option value="ded">{t("خصم راتب", "Salary Ded.")}</option><option value="adj">{t("تعديل COD", "COD Adjust")}</option></select>
             <select value={histStat} onChange={(e) => setHistStat(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="all">{t("كل الحالات", "All statuses")}</option><option value="approved">{t("معتمد", "Approved")}</option><option value="pending">{t("قيد الاعتماد", "Pending")}</option><option value="rejected">{t("مرفوض", "Rejected")}</option></select>
-            <input type="date" value={histFrom} onChange={(e) => setHistFrom(e.target.value)} title={t("من", "From")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            <input type="date" value={histTo} onChange={(e) => setHistTo(e.target.value)} title={t("إلى", "To")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <DateInput  value={histFrom} onChange={(e) => setHistFrom(e.target.value)} title={t("من", "From")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <DateInput  value={histTo} onChange={(e) => setHistTo(e.target.value)} title={t("إلى", "To")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </div>
         </div>
         {(() => {
@@ -2241,7 +2251,7 @@ function TransfersTab({ company, db, save, user, onRefresh }) {
 
       <Modal open={!!finEdit} onClose={() => setFinEdit(null)} title={t("تعديل تسديد المالية", "Edit finance settlement")}>
         {finEdit && <div className="space-y-3">
-          <Field label={t("التاريخ", "Date")}><input type="date" className={inputCls} value={finEdit.date} onChange={(e) => setFinEdit({ ...finEdit, date: e.target.value })} /></Field>
+          <Field label={t("التاريخ", "Date")}><DateInput  className={inputCls} value={finEdit.date} onChange={(e) => setFinEdit({ ...finEdit, date: e.target.value })} /></Field>
           <Field label={t("المبلغ", "Amount")}><input type="number" step="0.001" className={inputCls} dir="ltr" value={finEdit.amount} onChange={(e) => setFinEdit({ ...finEdit, amount: e.target.value })} /></Field>
           <Field label={t("المرجع / الملاحظة", "Reference / note")}><input className={inputCls} dir="ltr" value={finEdit.reference} onChange={(e) => setFinEdit({ ...finEdit, reference: e.target.value })} /></Field>
           <label className="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" checked={!!finEdit.fin} onChange={(e) => setFinEdit({ ...finEdit, fin: e.target.checked })} /> {t("تسديد عبر المالية", "Finance settlement")}</label>
@@ -2259,7 +2269,7 @@ function TransfersTab({ company, db, save, user, onRefresh }) {
             : <div className="text-xs p-2 rounded-lg" style={{ background: "#fff1ee", color: "#c0341d" }}>⚠️ {t("لم يُعثر على مندوب بهذا المُعرّف", "No rider found")}</div>)}
           <div className="grid grid-cols-2 gap-3">
             <Field label={t("المبلغ", "Amount")}><input type="number" step="0.001" className={inputCls} dir="ltr" value={finAmount} onChange={(e) => setFinAmount(e.target.value)} placeholder="0.000" /></Field>
-            <Field label={t("تاريخ التسديد", "Settlement date")}><input type="date" className={inputCls} value={finDate} onChange={(e) => setFinDate(e.target.value)} /></Field>
+            <Field label={t("تاريخ التسديد", "Settlement date")}><DateInput  className={inputCls} value={finDate} onChange={(e) => setFinDate(e.target.value)} /></Field>
           </div>
           <Field label={t("الرقم المرجعي (اختياري)", "Reference (optional)")}><input className={inputCls} dir="ltr" value={finRef} onChange={(e) => setFinRef(e.target.value)} /></Field>
           <Field label={t("إيصالات التسديد (صور أو PDF، يقبل أكثر من ملف)", "Receipts (images or PDFs, multiple allowed)")}><input className={inputCls} type="file" multiple accept="image/*,application/pdf" onChange={finUploadReceipt} /></Field>
@@ -2272,7 +2282,7 @@ function TransfersTab({ company, db, save, user, onRefresh }) {
 
       <Modal open={!!dedEdit} onClose={() => setDedEdit(null)} title={t("تعديل خصم الراتب", "Edit salary deduction")}>
         {dedEdit && <div className="space-y-3">
-          <Field label={t("تاريخ الخصم", "Deduction date")}><input type="date" className={inputCls} value={dedEdit.date} onChange={(e) => setDedEdit({ ...dedEdit, date: e.target.value })} /></Field>
+          <Field label={t("تاريخ الخصم", "Deduction date")}><DateInput  className={inputCls} value={dedEdit.date} onChange={(e) => setDedEdit({ ...dedEdit, date: e.target.value })} /></Field>
           <Field label={t("مبلغ الخصم", "Deduction amount")}><input type="number" step="0.001" className={inputCls} dir="ltr" value={dedEdit.amount} onChange={(e) => setDedEdit({ ...dedEdit, amount: e.target.value })} /></Field>
           <Field label={t("السبب", "Reason")}><input className={inputCls} value={dedEdit.reason} onChange={(e) => setDedEdit({ ...dedEdit, reason: e.target.value })} /></Field>
           <Btn onClick={saveDedEdit}>{t("حفظ التعديل", "Save changes")}</Btn>
@@ -2286,7 +2296,7 @@ function TransfersTab({ company, db, save, user, onRefresh }) {
             <div className="p-3 rounded-lg text-xs" style={{ background: "#f0fdf4", color: "#166534" }}>{t("الخصم يُستقطع من راتب المندوب ويقلّل مستحق COD تلقائياً — بدون تعديل الشيت الأصلي.", "The deduction is taken from the rider's salary and reduces outstanding COD automatically — without editing the original sheet.")}</div>
             <div className="grid grid-cols-2 gap-3">
               <Field label={t("مبلغ الخصم", "Deduction amount")}><input type="number" step="0.001" className={inputCls} dir="ltr" value={dedAmount} onChange={(e) => setDedAmount(e.target.value)} placeholder="0.000" /></Field>
-              <Field label={t("تاريخ الخصم", "Deduction date")}><input type="date" className={inputCls} value={dedDate} onChange={(e) => setDedDate(e.target.value)} /></Field>
+              <Field label={t("تاريخ الخصم", "Deduction date")}><DateInput  className={inputCls} value={dedDate} onChange={(e) => setDedDate(e.target.value)} /></Field>
             </div>
             {dedAmount !== "" && !isNaN(Number(dedAmount)) && Number(dedAmount) > 0 && (
               <div className="text-xs p-2 rounded-lg" style={{ background: "#eef2ff" }}>
@@ -2580,14 +2590,14 @@ function AttendanceTab({ company, db, save }) {
         </Field>
         {rangeOn ? (
           <>
-            <Field label={t("من", "From")}><input type="date" dir="ltr" className={inputCls} value={fromD} onChange={(e) => setFromD(e.target.value)} /></Field>
-            <Field label={t("إلى", "To")}><input type="date" dir="ltr" className={inputCls} value={toD} onChange={(e) => setToD(e.target.value)} /></Field>
+            <Field label={t("من", "From")}><DateInput  dir="ltr" className={inputCls} value={fromD} onChange={(e) => setFromD(e.target.value)} /></Field>
+            <Field label={t("إلى", "To")}><DateInput  dir="ltr" className={inputCls} value={toD} onChange={(e) => setToD(e.target.value)} /></Field>
           </>
         ) : (
           <Field label={t("التاريخ", "Date")}>
             {dates.length > 0
               ? <select className={inputCls} value={date} onChange={(e) => setDate(e.target.value)}>{dates.map((d) => <option key={d} value={d}>{d}</option>)}</select>
-              : <input type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} />}
+              : <DateInput  className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} />}
           </Field>
         )}
         <Field label={t("الحالة", "Status")}><select className={inputCls} value={statusF} onChange={(e) => setStatusF(e.target.value)}><option value="all">{t("الكل", "All")}</option><option value="present">{t("حاضر", "Present")}</option><option value="absent">{t("غايب", "Absent")}</option><option value="excused">{t("غايب بعذر", "Absent (excused)")}</option><option value="unexcused">{t("غايب بدون عذر", "Absent (no excuse)")}</option><option value="below">{t("أداء دون المستوى", "Below target")}</option></select></Field>
@@ -2719,8 +2729,8 @@ function ReportsScoped({ db, company }) {
         <Field label={tr("نوع التقرير")}><select className={inputCls + " w-72"} value={type} onChange={(e) => setType(e.target.value)}>{Object.entries(types).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
         <Field label={t("المنطقة", "Area")}><select className={inputCls} value={pArea} onChange={(e) => setPArea(e.target.value)}><option value="all">{t("كل المناطق", "All areas")}</option>{repAreas.map((a) => <option key={a} value={a}>{a}</option>)}</select></Field>
         {(type === "period" || type === "fl5") && <>
-          <Field label={t("من تاريخ", "From")}><input type="date" className={inputCls} value={pFrom} onChange={(e) => setPFrom(e.target.value)} /></Field>
-          <Field label={t("إلى تاريخ", "To")}><input type="date" className={inputCls} value={pTo} onChange={(e) => setPTo(e.target.value)} /></Field>
+          <Field label={t("من تاريخ", "From")}><DateInput  className={inputCls} value={pFrom} onChange={(e) => setPFrom(e.target.value)} /></Field>
+          <Field label={t("إلى تاريخ", "To")}><DateInput  className={inputCls} value={pTo} onChange={(e) => setPTo(e.target.value)} /></Field>
           <Field label={t("النوع", "Type")}><select className={inputCls} value={pType} onChange={(e) => setPType(e.target.value)}><option value="Freelancer">{t("فريلانسر", "Freelancer")}</option><option value="Full Time">{t("فول تايم", "Full Time")}</option><option value="all">{t("الكل", "All")}</option></select></Field>
         </>}
         <div className="flex gap-2 pt-5"><Btn kind="ghost" onClick={() => exportExcel(rows, `${company || "All"}_${types[type]}${type === "period" && (pFrom || pTo) ? "_" + (pFrom || "") + "_" + (pTo || "") : ""}`)}><Download size={15} /> Excel</Btn><Btn kind="ghost" onClick={() => window.print()}><Printer size={15} /> PDF</Btn></div>
@@ -3450,8 +3460,8 @@ function HREmpPortal({ data, creds, onRefresh, onLogout }) {
         <div className="grid md:grid-cols-2 gap-3">
           <Field label={t("نوع الإجازة", "Leave type")}><select className={inputCls} value={form.typeId} onChange={(ev) => setForm({ ...form, typeId: ev.target.value })}>{types.map((ty) => <option key={ty.id} value={ty.id}>{ty.nameAr}</option>)}</select></Field>
           <Field label={t("المتبقي", "Remaining")}><input className={inputCls} value={bal(form.typeId).remaining ?? "—"} readOnly style={{ background: "#f8fafc" }} /></Field>
-          <Field label={t("من", "From")}><input type="date" className={inputCls} value={form.from} onChange={(ev) => setForm({ ...form, from: ev.target.value })} /></Field>
-          <Field label={t("إلى", "To")}><input type="date" className={inputCls} value={form.to} onChange={(ev) => setForm({ ...form, to: ev.target.value })} /></Field>
+          <Field label={t("من", "From")}><DateInput  className={inputCls} value={form.from} onChange={(ev) => setForm({ ...form, from: ev.target.value })} /></Field>
+          <Field label={t("إلى", "To")}><DateInput  className={inputCls} value={form.to} onChange={(ev) => setForm({ ...form, to: ev.target.value })} /></Field>
         </div>
         <div className="mt-3"><Field label={t("السبب", "Reason")}><input className={inputCls} value={form.reason} onChange={(ev) => setForm({ ...form, reason: ev.target.value })} /></Field></div>
         <div className="text-xs text-slate-500 mt-2">{t("عدد الأيام:", "Days:")} <b>{days}</b></div>
@@ -3559,8 +3569,8 @@ function PayPauseCard({ db, save, by }) {
       <h4 className="font-bold text-slate-800 flex items-center gap-2 mb-1"><Clock size={16} /> {t("إيقاف الدفع لفترة", "Pause Payments for a Period")}</h4>
       <p className="text-xs text-slate-500 mb-3">{t("المندوب ما يقدر يرفع إيصالات في الأيام المحددة، والأيام الثانية تبقى مفتوحة. الحالات ما تتغير، وعند الاستئناف ترجع كما كانت.", "Riders can't upload receipts on the selected days; other days stay open. Statuses don't change, and resuming restores them.")}</p>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t("من", "From")}><input type="date" className={inputCls} value={pFrom} onChange={(e) => setPFrom(e.target.value)} /></Field>
-        <Field label={t("إلى", "To")}><input type="date" className={inputCls} value={pTo} onChange={(e) => setPTo(e.target.value)} /></Field>
+        <Field label={t("من", "From")}><DateInput  className={inputCls} value={pFrom} onChange={(e) => setPFrom(e.target.value)} /></Field>
+        <Field label={t("إلى", "To")}><DateInput  className={inputCls} value={pTo} onChange={(e) => setPTo(e.target.value)} /></Field>
       </div>
       <div className="mt-3"><Btn kind="dark" onClick={addPause}>{t("إيقاف الدفع لهذه الفترة", "Pause payments for this range")}</Btn></div>
       {pauses.length === 0 ? (
@@ -3850,7 +3860,7 @@ function RiderPortal({ db, riderId, creds, refresh }) {
         <div className="grid grid-cols-2 gap-4">
           <Field label={tr("قيمة المبلغ المحوّل (OMR)")}><input className={inputCls} type="number" step="0.001" value={form.amount} onChange={(e) => { if (payFor) return; setForm({ ...form, amount: e.target.value }); }} readOnly={!!payFor} style={payFor ? { background: "#f1f5f9", cursor: "not-allowed", fontWeight: 700 } : undefined} /></Field>
           <Field label={tr("الرقم المرجعي")}><input className={inputCls} dir="ltr" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} /></Field>
-          <Field label={tr("تاريخ التحويل")}><input className={inputCls} type="date" value={form.date} onChange={(e) => { if (payFor) return; setForm({ ...form, date: e.target.value }); }} readOnly={!!payFor} style={payFor ? { background: "#f1f5f9", cursor: "not-allowed", fontWeight: 700 } : undefined} /></Field>
+          <Field label={tr("تاريخ التحويل")}><DateInput className={inputCls}  value={form.date} onChange={(e) => { if (payFor) return; setForm({ ...form, date: e.target.value }); }} readOnly={!!payFor} style={payFor ? { background: "#f1f5f9", cursor: "not-allowed", fontWeight: 700 } : undefined} /></Field>
           <Field label={t("إيصال التحويل (صورة أو PDF)", "Transfer receipt (image or PDF)")}><input className={inputCls} type="file" accept="image/*,application/pdf" onChange={onReceipt} /></Field>
         </div>
         {upLoading && <p className="text-xs text-slate-500 mt-2">{t("جارٍ رفع الملف...", "Uploading file...")}</p>}
@@ -5133,7 +5143,7 @@ function VehiclesModule({ db, save, user }) {
       {tab === "shifts" && (
         <Card className="p-4">
           <div className="flex flex-wrap gap-3 items-end justify-between mb-3">
-            <div className="max-w-xs"><Field label={t("التاريخ", "Date")}><input type="date" className={inputCls} value={day} onChange={(e) => setDay(e.target.value)} /></Field></div>
+            <div className="max-w-xs"><Field label={t("التاريخ", "Date")}><DateInput  className={inputCls} value={day} onChange={(e) => setDay(e.target.value)} /></Field></div>
             <Btn onClick={() => setSf({ id: uid(), vehicleId: "", riderId: "", date: day, label: "صباحي", start: "08:00", end: "16:00", odoStart: "", odoEnd: "" })}><Plus size={14} /> {t("شفت جديد", "New shift")}</Btn>
           </div>
           <div className="overflow-x-auto"><table className="w-full">
@@ -5164,8 +5174,8 @@ function VehiclesModule({ db, save, user }) {
       {tab === "km" && (
         <Card className="p-4">
           <div className="flex flex-wrap gap-3 items-end mb-3">
-            <div><Field label={t("من", "From")}><input type="date" className={inputCls} value={kmFrom} onChange={(e) => setKmFrom(e.target.value)} /></Field></div>
-            <div><Field label={t("إلى", "To")}><input type="date" className={inputCls} value={kmTo} onChange={(e) => setKmTo(e.target.value)} /></Field></div>
+            <div><Field label={t("من", "From")}><DateInput  className={inputCls} value={kmFrom} onChange={(e) => setKmFrom(e.target.value)} /></Field></div>
+            <div><Field label={t("إلى", "To")}><DateInput  className={inputCls} value={kmTo} onChange={(e) => setKmTo(e.target.value)} /></Field></div>
           </div>
           <div className="overflow-x-auto"><table className="w-full">
             <thead className="bg-slate-50"><tr><th className={th}>{t("التاريخ", "Date")}</th><th className={th}>{t("السيارة", "Vehicle")}</th><th className={th}>{t("المندوب", "Rider")}</th><th className={th}>{t("البداية", "Start")}</th><th className={th}>{t("النهاية", "End")}</th><th className={th}>{t("الكم", "KM")}</th><th className={th}>{t("تنبيهات", "Alerts")}</th><th className={th}></th></tr></thead>
@@ -5307,8 +5317,8 @@ function VehiclesModule({ db, save, user }) {
             <Field label={t("صيانة كل (كم)", "Service every (km)")}><input type="number" className={inputCls} dir="ltr" value={vf.serviceEveryKm} onChange={(e) => setVf({ ...vf, serviceEveryKm: e.target.value })} /></Field>
             <Field label={t("عداد آخر صيانة", "Odometer at last service")}><input type="number" className={inputCls} dir="ltr" value={vf.lastServiceOdo} onChange={(e) => setVf({ ...vf, lastServiceOdo: e.target.value })} /></Field>
             <div />
-            <Field label={t("انتهاء التأمين", "Insurance expiry")}><input type="date" className={inputCls} value={vf.insuranceExpiry} onChange={(e) => setVf({ ...vf, insuranceExpiry: e.target.value })} /></Field>
-            <Field label={t("انتهاء الاستمارة", "Registration expiry")}><input type="date" className={inputCls} value={vf.regExpiry} onChange={(e) => setVf({ ...vf, regExpiry: e.target.value })} /></Field>
+            <Field label={t("انتهاء التأمين", "Insurance expiry")}><DateInput  className={inputCls} value={vf.insuranceExpiry} onChange={(e) => setVf({ ...vf, insuranceExpiry: e.target.value })} /></Field>
+            <Field label={t("انتهاء الاستمارة", "Registration expiry")}><DateInput  className={inputCls} value={vf.regExpiry} onChange={(e) => setVf({ ...vf, regExpiry: e.target.value })} /></Field>
           </div>
           <Btn onClick={saveVehicle}>{t("حفظ", "Save")}</Btn>
         </div>}
@@ -5318,7 +5328,7 @@ function VehiclesModule({ db, save, user }) {
       <Modal open={!!sf} onClose={() => setSf(null)} title={t("الشفت", "Shift")}>
         {sf && <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <Field label={t("التاريخ", "Date")}><input type="date" className={inputCls} value={sf.date} onChange={(e) => setSf({ ...sf, date: e.target.value })} /></Field>
+            <Field label={t("التاريخ", "Date")}><DateInput  className={inputCls} value={sf.date} onChange={(e) => setSf({ ...sf, date: e.target.value })} /></Field>
             <Field label={t("اسم الشفت", "Shift name")}><input className={inputCls} value={sf.label} onChange={(e) => setSf({ ...sf, label: e.target.value })} /></Field>
             <Field label={t("السيارة", "Vehicle")}><select className={inputCls} value={sf.vehicleId} onChange={(e) => setSf({ ...sf, vehicleId: e.target.value })}><option value="">—</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></Field>
             <Field label={t("المندوب (المصرّح لهم بالسيارات فقط)", "Rider (vehicle-authorized only)")}><RiderPicker riders={riders.filter((r) => vehAllowed.includes(r.id) || r.id === sf.riderId)} value={sf.riderId} onChange={(id) => setSf({ ...sf, riderId: id })} /></Field>
@@ -5337,7 +5347,7 @@ function VehiclesModule({ db, save, user }) {
         {vio && <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <Field label={t("السيارة", "Vehicle")}><select className={inputCls} value={vio.vehicleId} onChange={(e) => setVio({ ...vio, vehicleId: e.target.value, shiftId: "" })}><option value="">—</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></Field>
-            <Field label={t("التاريخ", "Date")}><input type="date" className={inputCls} value={vio.date} onChange={(e) => setVio({ ...vio, date: e.target.value, shiftId: "" })} /></Field>
+            <Field label={t("التاريخ", "Date")}><DateInput  className={inputCls} value={vio.date} onChange={(e) => setVio({ ...vio, date: e.target.value, shiftId: "" })} /></Field>
             <Field label={t("الشفت (يحدد المندوب)", "Shift (sets the rider)")}><select className={inputCls} value={vio.shiftId} onChange={(e) => setVio({ ...vio, shiftId: e.target.value })}><option value="">—</option>{shiftOpts(vio.vehicleId, vio.date).map((s) => <option key={s.id} value={s.id}>{s.label} · {s.start}-{s.end} · {nameOf(s.riderId)}</option>)}</select></Field>
             <Field label={t("الوقت", "Time")}><input type="time" className={inputCls} value={vio.time} onChange={(e) => setVio({ ...vio, time: e.target.value })} /></Field>
             <Field label={t("نوع المخالفة", "Violation type")}><input className={inputCls} value={vio.kind} onChange={(e) => setVio({ ...vio, kind: e.target.value })} /></Field>
@@ -5353,7 +5363,7 @@ function VehiclesModule({ db, save, user }) {
         {svc && <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <Field label={t("السيارة", "Vehicle")}><select className={inputCls} value={svc.vehicleId} onChange={(e) => setSvc({ ...svc, vehicleId: e.target.value })}><option value="">—</option>{vehicles.map((v) => <option key={v.id} value={v.id}>{v.plate}</option>)}</select></Field>
-            <Field label={t("التاريخ", "Date")}><input type="date" className={inputCls} value={svc.date} onChange={(e) => setSvc({ ...svc, date: e.target.value })} /></Field>
+            <Field label={t("التاريخ", "Date")}><DateInput  className={inputCls} value={svc.date} onChange={(e) => setSvc({ ...svc, date: e.target.value })} /></Field>
             <Field label={t("العداد وقت الصيانة", "Odometer at service")}><input type="number" className={inputCls} dir="ltr" value={svc.odo} onChange={(e) => setSvc({ ...svc, odo: e.target.value })} /></Field>
             <Field label={t("التكلفة (ر.ع)", "Cost (OMR)")}><input type="number" step="0.001" className={inputCls} dir="ltr" value={svc.cost} onChange={(e) => setSvc({ ...svc, cost: e.target.value })} /></Field>
             <Field label={t("النوع", "Type")}><input className={inputCls} value={svc.kind} onChange={(e) => setSvc({ ...svc, kind: e.target.value })} /></Field>
@@ -5459,8 +5469,8 @@ function TasksModule({ db, mode }) {
           <select className={inputCls + " max-w-[10rem]"} value={prF} onChange={(e) => setPrF(e.target.value)}><option value="all">{t("كل الأولويات", "All priorities")}</option>{Object.keys(TASK_PRI).map((p) => <option key={p} value={p}>{TASK_PRI[p][0]}</option>)}</select>
           {isAdminView && <select className={inputCls + " max-w-[10rem]"} value={deptF} onChange={(e) => setDeptF(e.target.value)}><option value="all">{t("كل الأقسام", "All departments")}</option>{depts.map((d) => <option key={d} value={d}>{d}</option>)}</select>}
           {isAdminView && <select className={inputCls + " max-w-[12rem]"} value={asF} onChange={(e) => setAsF(e.target.value)}><option value="all">{t("كل الموظفين", "All employees")}</option>{staffOpts.map(([em, p]) => <option key={em} value={em}>{(p && p.name) || em}</option>)}</select>}
-          <Field label={t("البداية من", "Start from")}><input type="date" className={inputCls} value={fromF} onChange={(e) => setFromF(e.target.value)} /></Field>
-          <Field label={t("الموعد حتى", "Deadline until")}><input type="date" className={inputCls} value={toF} onChange={(e) => setToF(e.target.value)} /></Field>
+          <Field label={t("البداية من", "Start from")}><DateInput  className={inputCls} value={fromF} onChange={(e) => setFromF(e.target.value)} /></Field>
+          <Field label={t("الموعد حتى", "Deadline until")}><DateInput  className={inputCls} value={toF} onChange={(e) => setToF(e.target.value)} /></Field>
         </div>
       </Card>
 
@@ -5761,7 +5771,7 @@ function RegistrationModule({ db, save: saveRaw, user, onRefresh, readOnly = fal
           <Field label={t("الحالة", "Status")}><select className={inputCls} value={statusF} onChange={(e) => setStatusF(e.target.value)}><option value="all">{t("الكل", "All")}</option>{Object.keys(REG_STATUS_LABEL).map((k) => <option key={k} value={k}>{t(REG_STATUS_LABEL[k][0], REG_STATUS_LABEL[k][1])}</option>)}</select></Field>
           <Field label={t("الموظف", "Assignee")}><select className={inputCls} value={assigneeF} onChange={(e) => setAssigneeF(e.target.value)}><option value="all">{t("الكل", "All")}</option>{agents.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           <Field label={t("المنطقة", "Area")}><select className={inputCls} value={areaF} onChange={(e) => setAreaF(e.target.value)}><option value="all">{t("كل المناطق", "All areas")}</option>{regAreas.map((a) => <option key={a} value={a}>{a}</option>)}</select></Field>
-          <Field label={t("تاريخ التسجيل", "Date")}><input type="date" className={inputCls} value={dateF} onChange={(e) => setDateF(e.target.value)} /></Field>
+          <Field label={t("تاريخ التسجيل", "Date")}><DateInput  className={inputCls} value={dateF} onChange={(e) => setDateF(e.target.value)} /></Field>
           <Field label={t("الشركة", "Company")}><select className={inputCls} value={companyF} onChange={(e) => setCompanyF(e.target.value)}><option value="all">{t("الكل", "All")}</option>{Array.from(new Set(["Olive", "Snoonu", ...regs.map((r) => r.company).filter(Boolean)])).map((c) => <option key={c} value={c}>{cLabel(c)}</option>)}</select></Field>
           <div className="flex items-end gap-2">
             {companyF !== "all" && companyF !== "Snoonu" && rows.length > 0 && <Btn kind="dark" onClick={moveFilteredToSnoonu}>{t("نقل المفلترين إلى سنونو", "Move filtered to Snoonu")} ({rows.length})</Btn>}
@@ -6236,7 +6246,7 @@ function HRWindow({ db, save }) {
           <Field label="المشروع"><select className={inputCls} value={form.dept || "Snoonu"} onChange={(e) => setForm({ ...form, dept: e.target.value })}>{["Snoonu", "SmartBox", "Office"].map((d) => <option key={d} value={d}>{d}</option>)}</select></Field>
           <Field label="المسمى الوظيفي"><input className={inputCls} value={form.jobTitle || ""} onChange={(e) => setForm({ ...form, jobTitle: e.target.value })} /></Field>
           <Field label="النوع"><select className={inputCls} value={form.empType || "fulltime"} onChange={(e) => setForm({ ...form, empType: e.target.value })}><option value="fulltime">دوام كامل</option><option value="freelancer">فريلانسر</option><option value="undertraining">تحت التدريب</option></select></Field>
-          <Field label="تاريخ الالتحاق"><input type="date" className={inputCls} value={form.joinDate || todayStr()} onChange={(e) => setForm({ ...form, joinDate: e.target.value })} /></Field>
+          <Field label="تاريخ الالتحاق"><DateInput  className={inputCls} value={form.joinDate || todayStr()} onChange={(e) => setForm({ ...form, joinDate: e.target.value })} /></Field>
           <Field label="الحالة"><select className={inputCls} value={form.status || "active"} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="active">نشط</option><option value="onleave">في إجازة</option><option value="resigned">مستقيل</option><option value="terminated">منتهي</option><option value="inactive">غير نشط</option></select></Field>
           <Field label="الراتب الأساسي"><input type="number" className={inputCls} dir="ltr" value={form.basic || ""} onChange={(e) => setForm({ ...form, basic: e.target.value })} /></Field>
           <Field label="البدلات"><input type="number" className={inputCls} dir="ltr" value={form.allowances || ""} onChange={(e) => setForm({ ...form, allowances: e.target.value })} /></Field>
@@ -6258,7 +6268,7 @@ function HRWindow({ db, save }) {
           {!sel && !form.empId && <Field label="الموظف"><select className={inputCls} value={form.empId || ""} onChange={(e) => setForm({ ...form, empId: e.target.value })}><option value="">— اختر —</option>{hr.employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>}
           <Field label="نوع الإجازة"><select className={inputCls} value={form.typeId || "annual"} onChange={(e) => setForm({ ...form, typeId: e.target.value })}>{typesFor(form.empId || sel).map((x) => <option key={x.id} value={x.id}>{x.nameAr}</option>)}</select></Field>
           <div className="text-xs text-slate-500">المتبقي: <b>{balance(form.empId || sel, form.typeId || "annual").remaining ?? "—"}</b></div>
-          <div className="grid grid-cols-2 gap-3"><Field label="من"><input type="date" className={inputCls} value={form.from || todayStr()} onChange={(e) => setForm({ ...form, from: e.target.value })} /></Field><Field label="إلى"><input type="date" className={inputCls} value={form.to || todayStr()} onChange={(e) => setForm({ ...form, to: e.target.value })} /></Field></div>
+          <div className="grid grid-cols-2 gap-3"><Field label="من"><DateInput  className={inputCls} value={form.from || todayStr()} onChange={(e) => setForm({ ...form, from: e.target.value })} /></Field><Field label="إلى"><DateInput  className={inputCls} value={form.to || todayStr()} onChange={(e) => setForm({ ...form, to: e.target.value })} /></Field></div>
           <Field label="السبب"><input className={inputCls} value={form.reason || ""} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></Field>
           <div className="text-xs text-slate-500">الأيام: <b>{hrDaysBetween(form.from || todayStr(), form.to || todayStr())}</b></div>
           <div className="flex justify-end gap-2"><Btn kind="ghost" onClick={() => { setModal(null); setForm({}); }}>إلغاء</Btn><Btn onClick={submitLeave}>إرسال</Btn></div>
@@ -6361,8 +6371,8 @@ function MyHRView({ db, save, user }) {
         <div className="grid md:grid-cols-2 gap-3">
           <Field label={t("نوع الإجازة", "Leave type")}><select className={inputCls} value={form.typeId} onChange={(e) => setForm({ ...form, typeId: e.target.value })}>{types.map((ty) => <option key={ty.id} value={ty.id}>{ty.nameAr}</option>)}</select></Field>
           <Field label={t("المتبقي", "Remaining")}><input className={inputCls} value={bal(form.typeId).remaining ?? "—"} readOnly style={{ background: "#f8fafc" }} /></Field>
-          <Field label={t("من", "From")}><input type="date" className={inputCls} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} /></Field>
-          <Field label={t("إلى", "To")}><input type="date" className={inputCls} value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} /></Field>
+          <Field label={t("من", "From")}><DateInput  className={inputCls} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} /></Field>
+          <Field label={t("إلى", "To")}><DateInput  className={inputCls} value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} /></Field>
         </div>
         <div className="mt-3"><Field label={t("السبب", "Reason")}><input className={inputCls} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></Field></div>
         <div className="text-xs text-slate-500 mt-2">{t("عدد الأيام:", "Days:")} <b>{days}</b></div>
@@ -6651,8 +6661,8 @@ function IntakeForm({ token, onToggleLang }) {
               <Field label={t("رقم البطاقة المدنية", "Civil ID No.")}><input className={inputCls} dir="ltr" value={f.idNumber} onChange={set("idNumber")} /></Field>
               <Field label={t("رقم الهاتف", "Phone Number")}><input className={inputCls} dir="ltr" inputMode="tel" value={f.phone} onChange={set("phone")} /></Field>
               <Field label={t("رقم اللوحة", "Plate Number")}><input className={inputCls} dir="ltr" value={f.plate} onChange={set("plate")} /></Field>
-              <Field label={t("تاريخ انتهاء البطاقة المدنية", "Civil ID Expiry Date")}><input type="date" className={inputCls} dir="ltr" value={f.civilExpiry} onChange={set("civilExpiry")} /></Field>
-              <Field label={t("تاريخ انتهاء رخصة القيادة", "License Expiry Date")}><input type="date" className={inputCls} dir="ltr" value={f.licenseExpiry} onChange={set("licenseExpiry")} /></Field>
+              <Field label={t("تاريخ انتهاء البطاقة المدنية", "Civil ID Expiry Date")}><DateInput  className={inputCls} dir="ltr" value={f.civilExpiry} onChange={set("civilExpiry")} /></Field>
+              <Field label={t("تاريخ انتهاء رخصة القيادة", "License Expiry Date")}><DateInput  className={inputCls} dir="ltr" value={f.licenseExpiry} onChange={set("licenseExpiry")} /></Field>
             </div>
 
             <div className="mb-5">
@@ -7340,7 +7350,7 @@ export default function App() {
               <h4 className="font-bold text-slate-800 flex items-center gap-2 mb-1">📅 {t("ظهور التقارير والـ COD للمناديب", "Riders' reports & COD start date")}</h4>
               <p className="text-xs text-slate-500 mb-3">{t("المندوب يشوف التقارير والـ COD من هذا التاريخ فقط. البيانات القديمة تبقى محفوظة عندك.", "Riders only see reports and COD from this date. Older data stays with admin.")}</p>
               <div className="flex gap-2 items-end flex-wrap">
-                <Field label={t("من تاريخ", "From date")}><input type="date" className={inputCls} dir="ltr" value={db.visibleFrom || ""} onChange={(e) => save({ ...db, visibleFrom: e.target.value })} /></Field>
+                <Field label={t("من تاريخ", "From date")}><DateInput  className={inputCls} dir="ltr" value={db.visibleFrom || ""} onChange={(e) => save({ ...db, visibleFrom: e.target.value })} /></Field>
                 <Btn kind="ghost" onClick={() => save({ ...db, visibleFrom: "" })}>{t("إلغاء (إظهار الكل)", "Clear (show all)")}</Btn>
               </div>
             </div>
