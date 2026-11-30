@@ -6545,7 +6545,7 @@ const waLink = (r) => {
   const lines = ["مرحباً " + (r.fullName || "") + "،", "بخصوص طلب تسجيلك في سنونو:"];
   if (miss.length) lines.push("ناقصنا المستندات التالية، ارفعها من الرابط:", ...miss);
   else lines.push("مستنداتك مكتملة، وفريقنا يراجعها قريباً.");
-  return "https://wa.me/" + d + "?text=" + encodeURIComponent(lines.join("\n"));
+  return "https://api.whatsapp.com/send?phone=" + d + "&text=" + encodeURIComponent(lines.join("\n"));
 };
 
 // متابعة الطلب بدون حساب: رقم الهاتف + رقم الطلب
