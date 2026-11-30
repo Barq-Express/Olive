@@ -5878,6 +5878,7 @@ function RegistrationModule({ db, save: saveRaw, user, onRefresh, readOnly = fal
                 ? <div className="flex items-center gap-2 flex-wrap"><Pill color="#0f9d58">{t("تم التحويل إلى مندوب ✓", "Converted to driver ✓")}</Pill>{!readOnly && <button onClick={() => undoConvert(r)} className="text-xs font-semibold text-amber-700 underline">{t("تراجع عن التحويل", "Undo conversion")}</button>}</div>
                 : (!readOnly && !r.rejected && <span className="inline-flex items-center gap-2 flex-wrap"><Btn kind={regStepsDone(r) && r.driverId && r.password ? "success" : "ghost"} onClick={() => convert(r)} disabled={!regStepsDone(r) || !r.driverId || !r.password}><CheckCircle2 size={16} /> Convert to Driver</Btn></span>)}
             </div>
+            {!r.converted && !r.rejected && r.phone && <a href={waLink(r)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg" style={{ background: "#dcfce7", color: "#166534" }}>💬 {t("واتساب: إرسال النواقص", "WhatsApp: send missing items")}</a>}
             {!r.converted && !regStepsDone(r) && <p className="text-xs text-slate-400 text-left">{t("أكمل جميع الخطوات لتفعيل التحويل.", "Complete all steps to enable conversion.")}</p>}
           </div>
         ); })()}
@@ -6536,6 +6537,72 @@ const INTAKE_GROUPS = [
 const ZONE_CONTACT = { "Salalah": "+96872454417", "Nizwa": "+96872454417", "Muscat / Seeb": "+96890102631", "Muscat / Bosher": "+96890102631", "Sohar": "+96898174669", "Liwa": "+96898174669", "Saham": "+96898174669" };
 const REG_ZONES = ["Muscat", "Muscat / Seeb", "Muscat / Bosher", "Sohar", "Saham", "Liwa", "Salalah", "Nizwa"];
 let PERM_NOW = {}; // صلاحيات المستخدم الحالي (تُحدَّث عند كل عرض)
+// رابط واتساب جاهز برسالة النواقص (مجاني، الموظف يضغط ويرسل بنفسه)
+const waLink = (r) => {
+  let d = String(r.phone || "").replace(/[^0-9]/g, "");
+  if (d.length === 8) d = "968" + d;
+  const miss = INTAKE_DOCS.filter(([k]) => !(r.docs && r.docs[k])).map((x) => "- " + x[2]);
+  const lines = ["مرحباً " + (r.fullName || "") + "،", "بخصوص طلب تسجيلك في سنونو:"];
+  if (miss.length) lines.push("ناقصنا المستندات التالية، ارفعها من الرابط:", ...miss);
+  else lines.push("مستنداتك مكتملة، وفريقنا يراجعها قريباً.");
+  return "https://wa.me/" + d + "?text=" + encodeURIComponent(lines.join("\n"));
+};
+
+// متابعة الطلب بدون حساب: رقم الهاتف + رقم الطلب
+function RegStatusLookup({ defaultRef = "" }) {
+  const [open, setOpen] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState(defaultRef);
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (defaultRef) setCode(defaultRef); }, [defaultRef]);
+  const check = () => {
+    if (!phone.trim() || !code.trim()) return;
+    setBusy(true);
+    supabase.rpc("get_reg_status", { p_phone: phone, p_ref: code }).then(({ data, error }) => {
+      setBusy(false);
+      setRes(error ? { err: true } : (data || { found: false }));
+    });
+  };
+  const STATUS_TXT = {
+    received: t("تم استلام طلبك، بانتظار المراجعة", "Received, awaiting review"),
+    review: t("طلبك تحت المراجعة والتدريب", "Under review / training"),
+    ready: t("طلبك جاهز ✓", "Your request is ready ✓"),
+    converted: t("تم تفعيل حسابك ✓", "Your account is activated ✓"),
+    needs_fix: t("يحتاج تصحيح، تواصل معنا", "Needs a fix, please contact us"),
+    rejected: t("للأسف تم رفض الطلب", "Your request was rejected"),
+  };
+  const missing = res && res.found ? INTAKE_DOCS.filter(([k]) => !(res.docs || []).includes(k)) : [];
+  return (
+    <div className="mb-4">
+      <button type="button" onClick={() => setOpen(!open)} className="text-sm font-semibold underline" style={{ color: BRAND.blue }}>{t("متابعة طلبي", "Track my request")}</button>
+      {open && (
+        <Card className="p-5 mt-2 space-y-3">
+          <div className="grid md:grid-cols-2 gap-3">
+            <Field label={t("رقم الهاتف", "Phone")}><input className={inputCls} dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+            <Field label={t("رقم الطلب (مثال OL-1234)", "Request no. (e.g. OL-1234)")}><input className={inputCls} dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+          </div>
+          <Btn onClick={check} disabled={busy || !phone.trim() || !code.trim()}>{busy ? t("جاري البحث...", "Checking...") : t("اعرض الحالة", "Show status")}</Btn>
+          {res && res.err && <p className="text-sm text-red-600">{t("تعذّر الاستعلام، حاول مرة أخرى", "Lookup failed, try again")}</p>}
+          {res && !res.err && !res.found && <p className="text-sm text-slate-500">{t("ما لقينا طلب بهذا الهاتف ورقم الطلب.", "No request found with this phone and number.")}</p>}
+          {res && res.found && (
+            <div className="space-y-2">
+              <p className="font-bold text-slate-800">{STATUS_TXT[res.status] || ""}</p>
+              {res.createdAt && <p className="text-xs text-slate-400" dir="ltr">{res.createdAt}</p>}
+              {missing.length > 0 && res.status !== "rejected" && (
+                <div className="text-sm text-slate-700">
+                  <p className="font-semibold mb-1">{t("المستندات الناقصة:", "Missing documents:")}</p>
+                  <ul className="list-disc ps-5">{missing.map((d) => <li key={d[0]}>{t(d[2], d[1])}</li>)}</ul>
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
+
 function IntakeForm({ token, onToggleLang }) {
   const zoneComm = useZoneComm();
   const [zone, setZone] = useState("");
@@ -6978,6 +7045,7 @@ function RegistrationForm({ onToggleLang, lockedCompany }) {
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [ref, setRef] = useState("");
   const [err, setErr] = useState("");
   const [areas, setAreas] = useState([]);
   useEffect(() => { supabase.rpc("get_zone_areas").then(({ data }) => { const st = data || {}; const ar = Array.from(new Set([...(st.areas || []), ...(st.riderAreas || [])])).sort(); if (ar.length) setAreas(ar); }).catch(() => {}); }, []);
@@ -6989,6 +7057,7 @@ function RegistrationForm({ onToggleLang, lockedCompany }) {
       setBusy(false);
       if (data && data.duplicate) { setErr("DUP"); return; }
       if (error || (data && data.error)) return setErr((data && data.error) ? String(data.error) : t("تعذّر الإرسال، حاول مرة أخرى", "Submission failed, try again"));
+      setRef((data && data.ref) || "");
       setDone(true);
     });
   };
@@ -6999,11 +7068,14 @@ function RegistrationForm({ onToggleLang, lockedCompany }) {
           <img src={LOGO_FULL} alt={TENANT.name} className="h-10" />
           <button onClick={onToggleLang} className="text-xs font-semibold text-slate-500 flex items-center gap-1"><Globe size={14} /> {LANG === "en" ? "ع" : "EN"}</button>
         </div>
+        <RegStatusLookup defaultRef={ref} />
         {done ? (
           <Card className="p-8 text-center">
             <div className="text-5xl mb-3">✅</div>
             <h2 className="font-extrabold text-xl text-slate-800 mb-2">{t("تم استلام طلبك بنجاح", "Your request was received")}</h2>
             <p className="text-sm text-slate-500">{t("سيتواصل معك فريقنا قريباً لإكمال إجراءات التسجيل.", "Our team will contact you soon to complete the registration.")}</p>
+            {ref && <p className="mt-4 text-base font-bold text-slate-800" dir="ltr">{t("رقم طلبك:", "Your request no.:")} <span style={{ color: "#0f9d58" }}>{ref}</span></p>}
+            {ref && <p className="text-xs text-slate-400 mt-1">{t("احفظ هذا الرقم عشان تتابع حالة طلبك من نفس الصفحة.", "Save this number to track your request on this page.")}</p>}
           </Card>
         ) : (
           <Card className="p-6">
