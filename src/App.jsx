@@ -6575,7 +6575,10 @@ function RegStatusLookup({ defaultRef = "" }) {
   const missing = res && res.found ? INTAKE_DOCS.filter(([k]) => !(res.docs || []).includes(k)) : [];
   return (
     <div className="mb-4">
-      <button type="button" onClick={() => setOpen(!open)} className="text-sm font-semibold underline" style={{ color: BRAND.blue }}>{t("متابعة طلبي", "Track my request")}</button>
+      <button type="button" onClick={() => setOpen(!open)} className="w-full flex items-center justify-between rounded-2xl px-5 py-4 font-bold text-white shadow" style={{ background: BRAND.blue }}>
+        <span>{t("🔎 متابعة طلبي", "🔎 Track my request")}</span>
+        <span className="text-sm opacity-80">{open ? t("إخفاء", "Hide") : t("اضغط للمتابعة", "Tap to check")}</span>
+      </button>
       {open && (
         <Card className="p-5 mt-2 space-y-3">
           <div className="grid md:grid-cols-2 gap-3">
