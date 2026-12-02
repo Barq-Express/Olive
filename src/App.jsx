@@ -381,7 +381,8 @@ const hmToMin = (s) => { const [h, m] = String(s || "0:0").split(":").map(Number
 const pauseAppliesTo = (p, rider) => {
   const s = p.scope || "all";
   const rt = rider && rider.type;
-  return s === "all" || (s === "ft" && rt === "Full Time") || (s === "fl" && rt !== "Full Time") || (s === "sel" && (p.riderIds || []).includes(rider && rider.id));
+  const inList = (p.riderIds || []).includes(rider && rider.id);
+  return s === "all" || (s === "ft" && rt === "Full Time") || (s === "fl" && rt !== "Full Time") || (s === "sel" && inList) || (s === "except" && !inList);
 };
 // نطاق النافذة: all = الكل | ft = الفول تايم فقط | fl = الفريلانسر فقط
 const winAppliesTo = (win, rtype, rid) => {
@@ -3599,7 +3600,7 @@ function PayPauseCard({ db, save, by }) {
   const [pTo, setPTo] = useState("");
   const [pScope, setPScope] = useState("all");
   const [pIds, setPIds] = useState([]);
-  const scopeLabel = (p) => ({ all: t("الكل", "All"), ft: t("الفول تايم", "Full Time"), fl: t("الفريلانسر", "Freelancers"), sel: t("مناديب محددين", "Selected riders") })[p.scope || "all"];
+  const scopeLabel = (p) => ({ all: t("الكل", "All"), ft: t("الفول تايم", "Full Time"), fl: t("الفريلانسر", "Freelancers"), sel: t("مناديب محددين", "Selected riders"), except: t("الكل ما عدا", "All except") })[p.scope || "all"];
   const pauses = (db.payPauses || []).slice().sort((a, b) => String(b.from).localeCompare(String(a.from)));
   const addPause = () => {
     if (!pFrom || !pTo) return alert(t("اختر تاريخ البداية والنهاية", "Pick start and end dates"));
@@ -3607,7 +3608,7 @@ function PayPauseCard({ db, save, by }) {
     if (pScope === "sel" && pIds.length === 0) return alert(t("أضف مندوب واحد على الأقل", "Add at least one rider"));
     const at = new Date().toISOString().slice(0, 16).replace("T", " ");
     const rec = { id: uid(), from: pFrom, to: pTo, at, by: by || "", scope: pScope };
-    if (pScope === "sel") rec.riderIds = pIds;
+    if (pScope === "sel" || pScope === "except") rec.riderIds = pIds;
     save({ ...db, payPauses: [...(db.payPauses || []), rec] });
     setPFrom(""); setPTo(""); setPScope("all"); setPIds([]);
   };
@@ -3630,9 +3631,10 @@ function PayPauseCard({ db, save, by }) {
             <option value="ft">{t("الفول تايم فقط", "Full Time only")}</option>
             <option value="fl">{t("الفريلانسر فقط", "Freelancers only")}</option>
             <option value="sel">{t("مناديب محددين", "Selected riders")}</option>
+            <option value="except">{t("الكل ما عدا مناديب محددين", "All except selected riders")}</option>
           </select>
         </Field>
-        {pScope === "sel" && <div className="mt-2"><WinRiderPicker db={db} ids={pIds} setIds={setPIds} /></div>}
+        {(pScope === "sel" || pScope === "except") && <div className="mt-2"><WinRiderPicker db={db} ids={pIds} setIds={setPIds} /></div>}
       </div>
       <div className="mt-3"><Btn kind="dark" onClick={addPause}>{t("إيقاف الدفع لهذه الفترة", "Pause payments for this range")}</Btn></div>
       {pauses.length === 0 ? (
@@ -3642,7 +3644,7 @@ function PayPauseCard({ db, save, by }) {
           {pauses.map((p) => (
             <div key={p.id} className="flex items-center justify-between gap-2 border border-slate-200 rounded-lg px-3 py-2 text-sm">
               <div>
-                <span dir="ltr" className="font-semibold">{p.from} → {p.to}</span> <span className="text-[11px] font-semibold text-amber-700">· {scopeLabel(p)}{p.scope === "sel" ? ` (${(p.riderIds || []).length})` : ""}</span>
+                <span dir="ltr" className="font-semibold">{p.from} → {p.to}</span> <span className="text-[11px] font-semibold text-amber-700">· {scopeLabel(p)}{(p.scope === "sel" || p.scope === "except") ? ` (${(p.riderIds || []).length})` : ""}</span>
                 <div className="text-[11px] text-slate-400">{t("أوقفه", "Paused by")} {p.by} · {p.at}</div>
               </div>
               <Btn kind="ghost" size="sm" onClick={() => resume(p.id)}>{t("استئناف", "Resume")}</Btn>
