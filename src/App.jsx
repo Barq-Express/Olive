@@ -377,6 +377,12 @@ const omanNow = () => new Date(Date.now() + (new Date().getTimezoneOffset() * 60
 const omanHM = () => { const d = omanNow(); return d.getHours() * 60 + d.getMinutes(); }; // دقائق منذ منتصف الليل بتوقيت عمان
 const hmToMin = (s) => { const [h, m] = String(s || "0:0").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
 // هل رفع التحويلات مسموح الآن؟ النافذة قد تعبر منتصف الليل (start > end)
+// نطاق إيقاف الدفع: يحدد لأي مناديب ينطبق الإيقاف (all | ft | fl | sel)
+const pauseAppliesTo = (p, rider) => {
+  const s = p.scope || "all";
+  const rt = rider && rider.type;
+  return s === "all" || (s === "ft" && rt === "Full Time") || (s === "fl" && rt !== "Full Time") || (s === "sel" && (p.riderIds || []).includes(rider && rider.id));
+};
 // نطاق النافذة: all = الكل | ft = الفول تايم فقط | fl = الفريلانسر فقط
 const winAppliesTo = (win, rtype, rid) => {
   if (!win || !win.enabled) return false;
@@ -3558,10 +3564,8 @@ function ZoneCommissionCard({ db, save }) {
 }
 
 // اختيار مناديب محددين لنافذة الرفع (بحث بالايدي)
-function WinRiderPicker({ db, save }) {
+function WinRiderPicker({ db, ids, setIds }) {
   const [q, setQ] = useState("");
-  const ids = (db.codWindow && db.codWindow.riderIds) || [];
-  const setIds = (next) => save({ ...db, codWindow: { ...(db.codWindow || {}), riderIds: next } });
   const qq = q.trim().toLowerCase();
   const results = qq ? (db.riders || []).filter((r) => !ids.includes(r.id) && (String(r.companyId || "").toLowerCase().includes(qq) || String(r.name || "").toLowerCase().includes(qq))).slice(0, 8) : [];
   const chosen = ids.map((id) => (db.riders || []).find((r) => r.id === id)).filter(Boolean);
@@ -3593,13 +3597,19 @@ function WinRiderPicker({ db, save }) {
 function PayPauseCard({ db, save, by }) {
   const [pFrom, setPFrom] = useState("");
   const [pTo, setPTo] = useState("");
+  const [pScope, setPScope] = useState("all");
+  const [pIds, setPIds] = useState([]);
+  const scopeLabel = (p) => ({ all: t("الكل", "All"), ft: t("الفول تايم", "Full Time"), fl: t("الفريلانسر", "Freelancers"), sel: t("مناديب محددين", "Selected riders") })[p.scope || "all"];
   const pauses = (db.payPauses || []).slice().sort((a, b) => String(b.from).localeCompare(String(a.from)));
   const addPause = () => {
     if (!pFrom || !pTo) return alert(t("اختر تاريخ البداية والنهاية", "Pick start and end dates"));
     if (pTo < pFrom) return alert(t("تاريخ النهاية أقدم من البداية", "End date is before start date"));
+    if (pScope === "sel" && pIds.length === 0) return alert(t("أضف مندوب واحد على الأقل", "Add at least one rider"));
     const at = new Date().toISOString().slice(0, 16).replace("T", " ");
-    save({ ...db, payPauses: [...(db.payPauses || []), { id: uid(), from: pFrom, to: pTo, at, by: by || "" }] });
-    setPFrom(""); setPTo("");
+    const rec = { id: uid(), from: pFrom, to: pTo, at, by: by || "", scope: pScope };
+    if (pScope === "sel") rec.riderIds = pIds;
+    save({ ...db, payPauses: [...(db.payPauses || []), rec] });
+    setPFrom(""); setPTo(""); setPScope("all"); setPIds([]);
   };
   const resume = (id) => {
     if (!window.confirm(t("تستأنف الدفع لهذه الفترة؟ الحالات ترجع كما كانت.", "Resume payments for this range? Statuses stay as they were."))) return;
@@ -3613,6 +3623,17 @@ function PayPauseCard({ db, save, by }) {
         <Field label={t("من", "From")}><DateInput  className={inputCls} value={pFrom} onChange={(e) => setPFrom(e.target.value)} /></Field>
         <Field label={t("إلى", "To")}><DateInput  className={inputCls} value={pTo} onChange={(e) => setPTo(e.target.value)} /></Field>
       </div>
+      <div className="mt-3">
+        <Field label={t("الإيقاف ينطبق على", "Pause applies to")}>
+          <select className={inputCls} value={pScope} onChange={(e) => setPScope(e.target.value)}>
+            <option value="all">{t("كل المناديب", "All riders")}</option>
+            <option value="ft">{t("الفول تايم فقط", "Full Time only")}</option>
+            <option value="fl">{t("الفريلانسر فقط", "Freelancers only")}</option>
+            <option value="sel">{t("مناديب محددين", "Selected riders")}</option>
+          </select>
+        </Field>
+        {pScope === "sel" && <div className="mt-2"><WinRiderPicker db={db} ids={pIds} setIds={setPIds} /></div>}
+      </div>
       <div className="mt-3"><Btn kind="dark" onClick={addPause}>{t("إيقاف الدفع لهذه الفترة", "Pause payments for this range")}</Btn></div>
       {pauses.length === 0 ? (
         <p className="text-[11px] text-slate-400 mt-3">{t("ما فيه إيقاف فعّال حالياً", "No active pauses")}</p>
@@ -3621,7 +3642,7 @@ function PayPauseCard({ db, save, by }) {
           {pauses.map((p) => (
             <div key={p.id} className="flex items-center justify-between gap-2 border border-slate-200 rounded-lg px-3 py-2 text-sm">
               <div>
-                <span dir="ltr" className="font-semibold">{p.from} → {p.to}</span>
+                <span dir="ltr" className="font-semibold">{p.from} → {p.to}</span> <span className="text-[11px] font-semibold text-amber-700">· {scopeLabel(p)}{p.scope === "sel" ? ` (${(p.riderIds || []).length})` : ""}</span>
                 <div className="text-[11px] text-slate-400">{t("أوقفه", "Paused by")} {p.by} · {p.at}</div>
               </div>
               <Btn kind="ghost" size="sm" onClick={() => resume(p.id)}>{t("استئناف", "Resume")}</Btn>
@@ -3726,7 +3747,7 @@ function RiderPortal({ db, riderId, creds, refresh }) {
   };
   const submit = () => {
     if (payNowOnly && !payFor) { alert(t("لرفع إيصال، اضغط «ادفع الآن» بجانب اليوم المطلوب في سجل العمل.", "To upload a receipt, press Pay Now next to the day in Work History.")); return; }
-    const pauseHit = (db.payPauses || []).find((p) => normDay(form.date) >= normDay(p.from) && normDay(form.date) <= normDay(p.to));
+    const pauseHit = (db.payPauses || []).find((p) => pauseAppliesTo(p, rider) && normDay(form.date) >= normDay(p.from) && normDay(form.date) <= normDay(p.to));
     if (pauseHit) { alert(t("⚠️ رفع الإيصالات موقوف لهذا التاريخ مؤقتاً. تواصل مع الإدارة.", "⚠️ Receipt upload is temporarily paused for this date. Contact management.")); return; }
     if (!riderWindowOpen(db.codWindow, rider && rider.type, rider && rider.id)) { const w = db.codWindow || {}; alert(t("⚠️ رفع التحويلات مغلق الآن.\n\nيمكنك رفع الإيصال فقط من الساعة "+ w.start + " حتى " + w.end + " (بتوقيت عُمان).\nالرجاء المحاولة خلال هذه الفترة.", "⚠️ Transfer submission is closed now.\n\nYou can upload receipts only between " + w.start + " and " + w.end + " (Oman time).\nPlease try during this window.")); return; }
     if (!form.amount || !form.reference) return alert(tr("المبلغ والرقم المرجعي مطلوبان"));
@@ -3963,7 +3984,7 @@ function RiderPortal({ db, riderId, creds, refresh }) {
                       const info = sheetPayInfo(h.date);
                       if (info.st === "approved") return <span className="inline-flex items-center gap-1 text-xs font-bold" style={{ color: "#0f9d58" }}><CheckCircle2 size={14} /> {t("تم الدفع", "Paid")}</span>;
                       if (info.st === "pending") return <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: "#d97706" }}><Clock size={13} /> {t("قيد المراجعة", "Under review")}</span>;
-                      if ((db.payPauses || []).some((p) => normDay(h.date) >= normDay(p.from) && normDay(h.date) <= normDay(p.to))) return <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500"><Clock size={13} /> {t("موقوف مؤقتاً", "Paused")}</span>;
+                      if ((db.payPauses || []).some((p) => pauseAppliesTo(p, rider) && normDay(h.date) >= normDay(p.from) && normDay(h.date) <= normDay(p.to))) return <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500"><Clock size={13} /> {t("موقوف مؤقتاً", "Paused")}</span>;
                       return <button onClick={() => { if (!riderWindowOpen(db.codWindow, rider && rider.type, rider && rider.id)) { const w = db.codWindow || {}; alert(t("⚠️ رفع التحويلات مغلق الآن.\n\nيمكنك الدفع ورفع الإيصال فقط من الساعة " + w.start + " حتى " + w.end + " (بتوقيت عُمان).\nالرجاء المحاولة خلال هذه الفترة.", "⚠️ Transfer submission is closed now.\n\nYou can pay and upload a receipt only between " + w.start + " and " + w.end + " (Oman time).\nPlease try during this window.")); return; } setForm({ amount: String(h.cod), reference: "", date: h.date, receipt: "" }); setUpErr(""); setPayFor(h);  }} className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-lg" style={{ background: "#fee2e2", color: "#c0341d" }}><Upload size={12} /> {info.st === "rejected" ? t("مرفوض — ادفع", "Rejected — Pay") : t("ادفع الآن", "Pay Now")}</button>;
                     })()}</td>
                   </tr>
@@ -7482,17 +7503,6 @@ export default function App() {
               <div className="grid grid-cols-2 gap-3">
                 <Field label={t("من الساعة", "From")}><input type="time" className={inputCls} value={(db.codWindow && db.codWindow.start) || "00:00"} onChange={(e) => save({ ...db, codWindow: { ...(db.codWindow || { enabled: true, end: "15:00" }), start: e.target.value } })} /></Field>
                 <Field label={t("إلى الساعة", "To")}><input type="time" className={inputCls} value={(db.codWindow && db.codWindow.end) || "15:00"} onChange={(e) => save({ ...db, codWindow: { ...(db.codWindow || { enabled: true, start: "00:00" }), end: e.target.value } })} /></Field>
-              </div>
-              <div className="mb-2">
-                <Field label={t("النافذة تنطبق على", "Window applies to")}>
-                  <select className={inputCls} value={(db.codWindow && db.codWindow.scope) || "all"} onChange={(e) => save({ ...db, codWindow: { ...(db.codWindow || { enabled: true, start: "00:00", end: "15:00" }), scope: e.target.value } })}>
-                    <option value="all">{t("كل المناديب", "All riders")}</option>
-                    <option value="ft">{t("الفول تايم فقط", "Full Time only")}</option>
-                    <option value="fl">{t("الفريلانسر فقط", "Freelancers only")}</option>
-                    <option value="sel">{t("مناديب محددين", "Selected riders")}</option>
-                  </select>
-                </Field>
-                {db.codWindow && db.codWindow.scope === "sel" && <div className="mt-2"><WinRiderPicker db={db} save={save} /></div>}
               </div>
               <p className="text-[11px] text-slate-400 mt-2">{t("الحالي:", "Current:")} {codWindowOpen(db.codWindow) ? <span style={{ color: "#0f9d58" }}>{t("مفتوحة الآن ✓", "Open now ✓")}</span> : <span style={{ color: "#c0341d" }}>{t("مغلقة الآن", "Closed now")}</span>}</p>
               <p className="text-[11px] text-amber-600 mt-1">{t("⚠️ لتفعيل المنع على الخادم أيضاً، شغّل ملف SQL المرفق مرة واحدة.", "⚠️ To enforce on the server too, run the attached SQL once.")}</p>
