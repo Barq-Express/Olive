@@ -377,6 +377,13 @@ const omanNow = () => new Date(Date.now() + (new Date().getTimezoneOffset() * 60
 const omanHM = () => { const d = omanNow(); return d.getHours() * 60 + d.getMinutes(); }; // دقائق منذ منتصف الليل بتوقيت عمان
 const hmToMin = (s) => { const [h, m] = String(s || "0:0").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
 // هل رفع التحويلات مسموح الآن؟ النافذة قد تعبر منتصف الليل (start > end)
+// نطاق النافذة: all = الكل | ft = الفول تايم فقط | fl = الفريلانسر فقط
+const winAppliesTo = (win, rtype, rid) => {
+  if (!win || !win.enabled) return false;
+  const s = win.scope || "all";
+  return s === "all" || (s === "ft" && rtype === "Full Time") || (s === "fl" && rtype !== "Full Time") || (s === "sel" && (win.riderIds || []).includes(rid));
+};
+const riderWindowOpen = (win, rtype, rid) => !winAppliesTo(win, rtype, rid) || codWindowOpen(win);
 const codWindowOpen = (win) => {
   if (!win || !win.enabled) return true;
   const now = omanHM(), s = hmToMin(win.start), e = hmToMin(win.end);
@@ -550,6 +557,7 @@ function normalizeDB(db) {
     codAdjustments: db.codAdjustments || [],
     codDeductions: db.codDeductions || [], // خصومات COD من الراتب (نظام شهري)
     payNowOnly: db.payNowOnly,
+    payNowScope: db.payNowScope,            // نطاق إلزام «ادفع الآن»: all (الكل) | ft (الفول تايم فقط)
     shiftCalls: db.shiftCalls || [],         // سجل مكالمات الشفتات (اليوم/القادمة)
     zoneCommissions: db.zoneCommissions || {}, // عمولة الفريلانسر لكل منطقة (ريال عماني للطلب)
     payPauses: db.payPauses || [],           // فترات إيقاف الدفع (ممنوع رفع إيصالات فيها، الحالات ما تتغير)
@@ -3549,6 +3557,39 @@ function ZoneCommissionCard({ db, save }) {
   );
 }
 
+// اختيار مناديب محددين لنافذة الرفع (بحث بالايدي)
+function WinRiderPicker({ db, save }) {
+  const [q, setQ] = useState("");
+  const ids = (db.codWindow && db.codWindow.riderIds) || [];
+  const setIds = (next) => save({ ...db, codWindow: { ...(db.codWindow || {}), riderIds: next } });
+  const qq = q.trim().toLowerCase();
+  const results = qq ? (db.riders || []).filter((r) => !ids.includes(r.id) && (String(r.companyId || "").toLowerCase().includes(qq) || String(r.name || "").toLowerCase().includes(qq))).slice(0, 8) : [];
+  const chosen = ids.map((id) => (db.riders || []).find((r) => r.id === id)).filter(Boolean);
+  return (
+    <div className="mb-3 space-y-2">
+      <input className={inputCls} dir="ltr" placeholder={t("ابحث بالايدي", "Search by ID")} value={q} onChange={(e) => setQ(e.target.value)} />
+      {results.length > 0 && (
+        <div className="border border-slate-200 rounded-lg divide-y">
+          {results.map((r) => (
+            <button key={r.id} type="button" onClick={() => { setIds([...ids, r.id]); setQ(""); }} className="w-full text-start px-3 py-2 text-sm hover:bg-slate-50 flex justify-between gap-2">
+              <span>{r.name}</span><span dir="ltr" className="text-slate-500">{r.companyId || "—"}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {chosen.map((r) => (
+          <span key={r.id} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+            <span dir="ltr">{r.companyId || r.name}</span>
+            <button type="button" onClick={() => setIds(ids.filter((x) => x !== r.id))} className="text-slate-400 hover:text-red-600">×</button>
+          </span>
+        ))}
+        {chosen.length === 0 && <span className="text-xs text-slate-400">{t("لم يُضف أي مندوب بعد", "No riders added yet")}</span>}
+      </div>
+    </div>
+  );
+}
+
 function PayPauseCard({ db, save, by }) {
   const [pFrom, setPFrom] = useState("");
   const [pTo, setPTo] = useState("");
@@ -3669,7 +3710,10 @@ function RiderPortal({ db, riderId, creds, refresh }) {
   const monthLabel = (m) => { const p = String(m).split("-"); const mo = Number(p[1]); return LANG === "en" ? m : ((AR_MONTHS[mo - 1] || m) + " " + (p[0] || "")); };
   const txByMonth = {}; shownTransfers.forEach((x) => { const mm = String(x.date || "").slice(0, 7) || "—"; (txByMonth[mm] = txByMonth[mm] || []).push(x); });
   const txMonths = Object.keys(txByMonth).sort().reverse();
-  const payNowOnly = (db.payNowOnly !== undefined && db.payNowOnly !== null) ? db.payNowOnly : PAY_NOW_ONLY;
+  const payNowAll = (db.payNowOnly !== undefined && db.payNowOnly !== null) ? db.payNowOnly : PAY_NOW_ONLY;
+  // نطاق الإلزام: «الفول تايم فقط» يعني الفريلانسر يرفع بحرية
+  const scopeHit = !db.payNowScope || db.payNowScope === "all" || (db.payNowScope === "ft" && !!rider && rider.type === "Full Time") || (db.payNowScope === "fl" && !!rider && rider.type !== "Full Time");
+  const payNowOnly = payNowAll && scopeHit;
   // حالة دفع شيت معيّن (حسب مطابقة التاريخ): none | pending | approved | rejected
   const normDay = (d) => { const s = String(d || "").slice(0, 10).trim(); const p = s.split(/[-/.]/); return p.length === 3 ? p[0].padStart(4, "0") + "-" + p[1].padStart(2, "0") + "-" + p[2].padStart(2, "0") : s; };
   const sheetPayInfo = (sheetDate) => {
@@ -3684,7 +3728,7 @@ function RiderPortal({ db, riderId, creds, refresh }) {
     if (payNowOnly && !payFor) { alert(t("لرفع إيصال، اضغط «ادفع الآن» بجانب اليوم المطلوب في سجل العمل.", "To upload a receipt, press Pay Now next to the day in Work History.")); return; }
     const pauseHit = (db.payPauses || []).find((p) => normDay(form.date) >= normDay(p.from) && normDay(form.date) <= normDay(p.to));
     if (pauseHit) { alert(t("⚠️ رفع الإيصالات موقوف لهذا التاريخ مؤقتاً. تواصل مع الإدارة.", "⚠️ Receipt upload is temporarily paused for this date. Contact management.")); return; }
-    if (!codWindowOpen(db.codWindow)) { const w = db.codWindow || {}; alert(t("⚠️ رفع التحويلات مغلق الآن.\n\nيمكنك رفع الإيصال فقط من الساعة "+ w.start + " حتى " + w.end + " (بتوقيت عُمان).\nالرجاء المحاولة خلال هذه الفترة.", "⚠️ Transfer submission is closed now.\n\nYou can upload receipts only between " + w.start + " and " + w.end + " (Oman time).\nPlease try during this window.")); return; }
+    if (!riderWindowOpen(db.codWindow, rider && rider.type, rider && rider.id)) { const w = db.codWindow || {}; alert(t("⚠️ رفع التحويلات مغلق الآن.\n\nيمكنك رفع الإيصال فقط من الساعة "+ w.start + " حتى " + w.end + " (بتوقيت عُمان).\nالرجاء المحاولة خلال هذه الفترة.", "⚠️ Transfer submission is closed now.\n\nYou can upload receipts only between " + w.start + " and " + w.end + " (Oman time).\nPlease try during this window.")); return; }
     if (!form.amount || !form.reference) return alert(tr("المبلغ والرقم المرجعي مطلوبان"));
     supabase.rpc("rider_submit_transfer", { p_phone: creds.phone, p_password: creds.password, p_amount: Number(form.amount), p_reference: String(form.reference).trim(), p_date: normDay(form.date), p_receipt: form.receipt || "" })
       .then(({ data, error }) => { if (error) return alert(tr("تعذّر إرسال التحويل، حاول مرة أخرى")); if (data && data.paused) return alert(t("⚠️ رفع الإيصالات موقوف لهذا التاريخ مؤقتاً. تواصل مع الإدارة.", "⚠️ Receipt upload is temporarily paused for this date. Contact management.")); if (data && data.windowClosed) return alert(t("انتهى وقت رفع التحويلات لهذا اليوم. الرجاء المحاولة في الفترة القادمة.", "The transfer window has closed for now. Please try in the next window.")); if (data && data.duplicateRef) return alert(t("⚠️ هذا الرقم المرجعي مُستخدم سابقاً. لا يمكن استخدام نفس رقم التحويل مرتين.", "⚠️ This reference number was already used. You can't reuse the same transfer reference.")); if (data && data.error) return alert(t("تعذّر إرسال التحويل: ", "Submit failed: ") + data.error); setForm({ amount: "", reference: "", date: todayStr(), receipt: "" }); setPayFor(null); alert(t("✅ تم إرسال التحويل بنجاح! سيظهر في سجل تحويلاتك قيد المراجعة.", "✅ Transfer submitted successfully! It will appear in your history under review.")); refresh(); });
@@ -3850,7 +3894,7 @@ function RiderPortal({ db, riderId, creds, refresh }) {
             {t("لرفع إيصال، اضغط زر «ادفع الآن» بجانب اليوم المطلوب في «سجل العمل» بالأسفل. لا يمكن رفع إيصال بدون اختيار اليوم.", "To upload a receipt, press the Pay Now button next to the day in Work History below. Receipts cannot be uploaded without selecting a day.")}
           </div>
         ) : (<>
-{(() => { const open = codWindowOpen(db.codWindow); const w = db.codWindow || {}; return w.enabled ? (
+{(() => { const open = riderWindowOpen(db.codWindow, rider && rider.type, rider && rider.id); const w = db.codWindow || {}; return w.enabled ? (
           <div className="mb-4 p-3 rounded-lg text-sm flex items-center gap-2" style={{ background: open ? "#f0fdf4" : "#fff1ee", color: open ? "#0f9d58" : "#c0341d" }}>
             <Clock size={16} />
             {open ? <span>{t("نافذة التحويل مفتوحة الآن — أرسل إيصالك قبل " + w.end + " (بتوقيت عمان).", "Transfer window is open — submit before " + w.end + " (Oman time).")}</span>
@@ -3920,7 +3964,7 @@ function RiderPortal({ db, riderId, creds, refresh }) {
                       if (info.st === "approved") return <span className="inline-flex items-center gap-1 text-xs font-bold" style={{ color: "#0f9d58" }}><CheckCircle2 size={14} /> {t("تم الدفع", "Paid")}</span>;
                       if (info.st === "pending") return <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: "#d97706" }}><Clock size={13} /> {t("قيد المراجعة", "Under review")}</span>;
                       if ((db.payPauses || []).some((p) => normDay(h.date) >= normDay(p.from) && normDay(h.date) <= normDay(p.to))) return <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500"><Clock size={13} /> {t("موقوف مؤقتاً", "Paused")}</span>;
-                      return <button onClick={() => { if (!codWindowOpen(db.codWindow)) { const w = db.codWindow || {}; alert(t("⚠️ رفع التحويلات مغلق الآن.\n\nيمكنك الدفع ورفع الإيصال فقط من الساعة " + w.start + " حتى " + w.end + " (بتوقيت عُمان).\nالرجاء المحاولة خلال هذه الفترة.", "⚠️ Transfer submission is closed now.\n\nYou can pay and upload a receipt only between " + w.start + " and " + w.end + " (Oman time).\nPlease try during this window.")); return; } setForm({ amount: String(h.cod), reference: "", date: h.date, receipt: "" }); setUpErr(""); setPayFor(h);  }} className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-lg" style={{ background: "#fee2e2", color: "#c0341d" }}><Upload size={12} /> {info.st === "rejected" ? t("مرفوض — ادفع", "Rejected — Pay") : t("ادفع الآن", "Pay Now")}</button>;
+                      return <button onClick={() => { if (!riderWindowOpen(db.codWindow, rider && rider.type, rider && rider.id)) { const w = db.codWindow || {}; alert(t("⚠️ رفع التحويلات مغلق الآن.\n\nيمكنك الدفع ورفع الإيصال فقط من الساعة " + w.start + " حتى " + w.end + " (بتوقيت عُمان).\nالرجاء المحاولة خلال هذه الفترة.", "⚠️ Transfer submission is closed now.\n\nYou can pay and upload a receipt only between " + w.start + " and " + w.end + " (Oman time).\nPlease try during this window.")); return; } setForm({ amount: String(h.cod), reference: "", date: h.date, receipt: "" }); setUpErr(""); setPayFor(h);  }} className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-lg" style={{ background: "#fee2e2", color: "#c0341d" }}><Upload size={12} /> {info.st === "rejected" ? t("مرفوض — ادفع", "Rejected — Pay") : t("ادفع الآن", "Pay Now")}</button>;
                     })()}</td>
                   </tr>
                 ); })}
@@ -7200,7 +7244,7 @@ export default function App() {
       supabase.rpc("get_rider_settings").then(({ data }) => {
         const st = data || {};
         const cw = st.codWindow || { enabled: false };
-        setRider((cur) => (cur ? { ...cur, codWindow: cw, codDeductions: st.codDeductions || [], codAdjustments: st.codAdjustments || [], payNowOnly: st.payNowOnly, balanceMode: st.balanceMode, balanceIds: st.balanceIds, payPauses: st.payPauses || [] } : cur));
+        setRider((cur) => (cur ? { ...cur, codWindow: cw, codDeductions: st.codDeductions || [], codAdjustments: st.codAdjustments || [], payNowOnly: st.payNowOnly, payNowScope: st.payNowScope, balanceMode: st.balanceMode, balanceIds: st.balanceIds, payPauses: st.payPauses || [] } : cur));
       }).catch(() => { setRider((cur) => (cur ? { ...cur, codWindow: { enabled: false } } : cur)); });
     }
     const id = setInterval(() => {
@@ -7209,7 +7253,7 @@ export default function App() {
       });
       // حدّث إعداد النافذة والخصومات دورياً أيضاً
       supabase.rpc("get_rider_settings").then(({ data }) => {
-        if (data) setRider((cur) => (cur ? { ...cur, codWindow: data.codWindow || { enabled: false }, codDeductions: data.codDeductions || [], codAdjustments: data.codAdjustments || [], payNowOnly: data.payNowOnly, balanceMode: data.balanceMode, balanceIds: data.balanceIds, payPauses: data.payPauses || [] } : cur));
+        if (data) setRider((cur) => (cur ? { ...cur, codWindow: data.codWindow || { enabled: false }, codDeductions: data.codDeductions || [], codAdjustments: data.codAdjustments || [], payNowOnly: data.payNowOnly, payNowScope: data.payNowScope, balanceMode: data.balanceMode, balanceIds: data.balanceIds, payPauses: data.payPauses || [] } : cur));
       });
     }, 30000);
     return () => clearInterval(id);
@@ -7314,7 +7358,7 @@ export default function App() {
     const logoutRider = () => { try { localStorage.removeItem("mrd_rider"); } catch (e) {} setRider(null); };
     const rd = rider.view.riders[0];
     if (!rd) { logoutRider(); return null; }
-    const riderView = { ...rider.view, codWindow: rider.codWindow !== undefined ? rider.codWindow : { enabled: false }, codDeductions: rider.codDeductions || rider.view.codDeductions || [], codAdjustments: rider.codAdjustments || rider.view.codAdjustments || [], payNowOnly: (rider.payNowOnly !== undefined ? rider.payNowOnly : rider.view.payNowOnly), balanceMode: (rider.balanceMode !== undefined ? rider.balanceMode : rider.view.balanceMode), balanceIds: (rider.balanceIds !== undefined ? rider.balanceIds : rider.view.balanceIds), payPauses: (rider.payPauses !== undefined ? rider.payPauses : (rider.view.payPauses || [])) };
+    const riderView = { ...rider.view, codWindow: rider.codWindow !== undefined ? rider.codWindow : { enabled: false }, codDeductions: rider.codDeductions || rider.view.codDeductions || [], codAdjustments: rider.codAdjustments || rider.view.codAdjustments || [], payNowOnly: (rider.payNowOnly !== undefined ? rider.payNowOnly : rider.view.payNowOnly), payNowScope: (rider.payNowScope !== undefined ? rider.payNowScope : rider.view.payNowScope), balanceMode: (rider.balanceMode !== undefined ? rider.balanceMode : rider.view.balanceMode), balanceIds: (rider.balanceIds !== undefined ? rider.balanceIds : rider.view.balanceIds), payPauses: (rider.payPauses !== undefined ? rider.payPauses : (rider.view.payPauses || [])) };
     return (
       <div dir={dirOf()} className="min-h-screen bg-slate-100" data-lang={lang}>
         <Topbar user={{ name: rd.name, role: "Rider" }} onLogout={logoutRider} onMenu={null} title={t("بوابة المندوب", "Rider Portal")} logo onToggleLang={toggleLang} />
@@ -7439,6 +7483,17 @@ export default function App() {
                 <Field label={t("من الساعة", "From")}><input type="time" className={inputCls} value={(db.codWindow && db.codWindow.start) || "00:00"} onChange={(e) => save({ ...db, codWindow: { ...(db.codWindow || { enabled: true, end: "15:00" }), start: e.target.value } })} /></Field>
                 <Field label={t("إلى الساعة", "To")}><input type="time" className={inputCls} value={(db.codWindow && db.codWindow.end) || "15:00"} onChange={(e) => save({ ...db, codWindow: { ...(db.codWindow || { enabled: true, start: "00:00" }), end: e.target.value } })} /></Field>
               </div>
+              <div className="mb-2">
+                <Field label={t("النافذة تنطبق على", "Window applies to")}>
+                  <select className={inputCls} value={(db.codWindow && db.codWindow.scope) || "all"} onChange={(e) => save({ ...db, codWindow: { ...(db.codWindow || { enabled: true, start: "00:00", end: "15:00" }), scope: e.target.value } })}>
+                    <option value="all">{t("كل المناديب", "All riders")}</option>
+                    <option value="ft">{t("الفول تايم فقط", "Full Time only")}</option>
+                    <option value="fl">{t("الفريلانسر فقط", "Freelancers only")}</option>
+                    <option value="sel">{t("مناديب محددين", "Selected riders")}</option>
+                  </select>
+                </Field>
+                {db.codWindow && db.codWindow.scope === "sel" && <div className="mt-2"><WinRiderPicker db={db} save={save} /></div>}
+              </div>
               <p className="text-[11px] text-slate-400 mt-2">{t("الحالي:", "Current:")} {codWindowOpen(db.codWindow) ? <span style={{ color: "#0f9d58" }}>{t("مفتوحة الآن ✓", "Open now ✓")}</span> : <span style={{ color: "#c0341d" }}>{t("مغلقة الآن", "Closed now")}</span>}</p>
               <p className="text-[11px] text-amber-600 mt-1">{t("⚠️ لتفعيل المنع على الخادم أيضاً، شغّل ملف SQL المرفق مرة واحدة.", "⚠️ To enforce on the server too, run the attached SQL once.")}</p>
               <PayPauseCard db={db} save={save} by={(user && (user.name || user.email)) || ""} />
@@ -7446,6 +7501,15 @@ export default function App() {
               <div className="border-t border-slate-100 pt-4 mt-4">
                 <h4 className="font-bold text-slate-800 flex items-center gap-2 mb-1"><Upload size={16} /> {t("طريقة رفع المندوب للإيصالات", "Rider Receipt Upload Mode")}</h4>
                 <label className="flex items-center gap-2 text-sm cursor-pointer mt-2"><input type="checkbox" checked={db.payNowOnly !== undefined ? !!db.payNowOnly : PAY_NOW_ONLY} onChange={(e) => save({ ...db, payNowOnly: e.target.checked })} /> {t("إلزام الدفع عبر زر «ادفع الآن» فقط (منع الرفع الحر)", "Require payment via Pay Now only (block free upload)")}</label>
+                {(db.payNowOnly !== undefined ? !!db.payNowOnly : PAY_NOW_ONLY) && (
+                  <div className="mt-2 ps-6">
+                    <select className={inputCls} value={db.payNowScope || "all"} onChange={(e) => save({ ...db, payNowScope: e.target.value })}>
+                      <option value="all">{t("لكل المناديب", "All riders")}</option>
+                      <option value="ft">{t("الفول تايم فقط", "Full Time only")}</option>
+                      <option value="fl">{t("الفريلانسر فقط", "Freelancers only")}</option>
+                    </select>
+                  </div>
+                )}
                 <p className="text-[11px] text-slate-400 mt-2">{(db.payNowOnly !== undefined ? !!db.payNowOnly : PAY_NOW_ONLY) ? <span style={{ color: "#c0341d" }}>{t("مقفل: المندوب يرفع فقط عبر «ادفع الآن»", "Locked: riders upload only via Pay Now")}</span> : <span style={{ color: "#0f9d58" }}>{t("مفتوح: المندوب يرفع الإيصال بحرية", "Open: riders upload freely")}</span>}</p>
               </div>
               <div className="border-t border-slate-100 pt-4 mt-4">
