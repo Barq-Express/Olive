@@ -3716,7 +3716,7 @@ function RiderPortal({ db, riderId, creds, refresh }) {
   const owedNew = _r3(_mon.filter((x) => x.month >= NEW_SYSTEM_START).reduce((s, x) => s + (x.cod - x.ded - x.paid), 0));
   const owedOld = _r3(_mon.filter((x) => x.month < NEW_SYSTEM_START).reduce((s, x) => s + (x.cod - x.ded - x.paid), 0));
   // إظهار بطاقة "رصيد COD الشهري" للمندوب: يتحكم فيها الأدمن (مخفي افتراضياً)
-  const showBalance = db.balanceMode === "all" || (db.balanceMode === "selected" && Array.isArray(db.balanceIds) && db.balanceIds.includes(riderId));
+  const showBalance = false; // مستحقات المندوب مخفية من البورتال
   const [bankForm, setBankForm] = useState({ bankName: rider ? (rider.bankName || "") : "", bank: rider ? (rider.bank || "") : "", swift: rider ? (rider.swift || "") : "", holder: rider ? (rider.holder || "") : "" });
   const [bankMsg, setBankMsg] = useState("");
   const [bankBusy, setBankBusy] = useState(false);
@@ -3804,13 +3804,6 @@ function RiderPortal({ db, riderId, creds, refresh }) {
           <div><div className="font-bold text-lg">{rider.name}</div><div className="text-xs text-slate-300">{companyPill(rider.company)} · {rider.type}</div></div>
         </div>
       </Card>
-      {owedNew > 0.001 && (
-        <Card className="p-4 border-r-4" style={{ borderColor: "#c0341d", background: "#fff1ee" }}>
-          <div className="flex items-start gap-2"><AlertTriangle size={18} color="#c0341d" className="mt-0.5" /><div className="text-sm">
-            <p style={{ color: "#c0341d" }} className="font-semibold">{tr("لديك مبلغ COD لم تحوّله:")} {omr(owedNew)}</p>
-          </div></div>
-        </Card>
-      )}
       {(() => { if (!showBalance) return null; const mon = riderMonthly(db, riderId); if (mon.length === 0) return null;
         const r3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
         const mv = (r) => r.cod - r.ded - r.paid; // حركة الشهر
@@ -3846,10 +3839,7 @@ function RiderPortal({ db, riderId, creds, refresh }) {
       ); })()}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard icon={<FileBarChart size={16} />} label={tr("الطلبات")} value={m.orders} accent={BRAND.blue} />
-        <StatCard icon={<Banknote size={16} />} label={tr("COD للتحويل")} value={omr(owedNew)} accent="#c0341d" />
-        <StatCard icon={<Wallet size={16} />} label={rider.type === "Full Time" ? tr("راتبي المتبقّي") : tr("مستحقّي المتبقّي")} value={omr(m.duesRemaining)} accent={m.duesRemaining > 0.001 ? "#0f9d58" : "#94a3b8"} sub={m.paidDues > 0 ? t("مدفوع: ", "Paid: ") + omr(m.paidDues) + " / " + omr(m.earn) : t("الإجمالي: ", "Total: ") + omr(m.earn)} />
         <StatCard icon={<CheckCircle2 size={16} />} label={tr("المحوّل")} value={omr(m.transferred)} accent={BRAND.navy} />
-        {rider.type === "Full Time" && <StatCard icon={<Clock size={16} />} label={tr("ساعات الدوام")} value={m.hours} accent="#7c3aed" />}
       </div>
       {(myShifts.length > 0 || myViols.length > 0) && (
         <Card className="p-5 mb-4">
@@ -4003,7 +3993,7 @@ function RiderPortal({ db, riderId, creds, refresh }) {
                   <td className="py-2 px-3">{t("الإجمالي", "Total")}</td>
                   <td className="px-3">{m.orders}</td>
                   <td className="px-3">{omr(m.codToTransfer)}</td>
-                  {isFT && <td className="px-3">{m.hours} <span className="text-xs font-normal text-slate-500">= {omr(m.earn)}{m.hoursCapped >= FULL_MONTH_HOURS ? " (راتب كامل)" : ""}</span></td>}
+                  {isFT && <td className="px-3">{m.hours}{m.hoursCapped >= FULL_MONTH_HOURS ? <span className="text-xs font-normal text-slate-500"> (راتب كامل)</span> : ""}</td>}
                   {isFT && <td className="px-3" style={{ color: avgAccept > 0 && avgAccept < ACCEPT_MIN ? "#c0341d" : "inherit" }}>{avgAccept ? avgAccept + "%" : "—"}</td>}
                   <td className="px-3">—</td>
                 </tr>
