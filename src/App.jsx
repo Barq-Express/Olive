@@ -3839,6 +3839,7 @@ function RiderPortal({ db, riderId, creds, refresh }) {
       ); })()}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard icon={<FileBarChart size={16} />} label={tr("الطلبات")} value={m.orders} accent={BRAND.blue} />
+        <StatCard icon={<Banknote size={16} />} label={tr("COD للتحويل")} value={omr(owedNew)} accent="#c0341d" />
         <StatCard icon={<CheckCircle2 size={16} />} label={tr("المحوّل")} value={omr(m.transferred)} accent={BRAND.navy} />
       </div>
       {(myShifts.length > 0 || myViols.length > 0) && (
