@@ -5204,7 +5204,10 @@ function VehiclesModule({ db, save, user }) {
         <Card className="p-4">
           <div className="flex flex-wrap gap-3 items-end justify-between mb-3">
             <div className="max-w-xs"><Field label={t("التاريخ", "Date")}><DateInput  className={inputCls} value={day} onChange={(e) => setDay(e.target.value)} /></Field></div>
-            <Btn onClick={() => setSf({ id: uid(), vehicleId: "", riderId: "", date: day, label: "صباحي", start: "08:00", end: "16:00", odoStart: "", odoEnd: "" })}><Plus size={14} /> {t("شفت جديد", "New shift")}</Btn>
+            <div className="flex gap-2 flex-wrap">
+              <Btn kind="ghost" onClick={() => exportExcel(shifts.slice().sort((a, b) => (String(b.date) + String(b.start)).localeCompare(String(a.date) + String(a.start))).map((s) => { const rd = riders.find((x) => x.id === s.riderId) || {}; const v = vehicles.find((x) => x.id === s.vehicleId) || {}; const km = s.km != null ? s.km : (s.odoStart != null && s.odoEnd != null && s.odoEnd !== "" ? Number(s.odoEnd) - Number(s.odoStart) : ""); return { التاريخ: s.date || "", الشفت: s.label || "", من: s.start || "", الى: s.end || "", ID_المندوب: rd.companyId || "", المندوب: rd.name || nameOf(s.riderId), الهاتف: rd.phone || "", نوع_المندوب: s.riderType || rd.type || "", الشركة: cLabel(rd.company) || "", السيارة: v.plate || plateOf(s.vehicleId), عداد_البداية: s.odoStart ?? "", عداد_النهاية: s.odoEnd ?? "", الكيلومترات: km, الحالة: VEH_SHIFT_ST[shiftStatus(s)] ? VEH_SHIFT_ST[shiftStatus(s)][0] : "", أنهته_الإدارة: s.stoppedAt ? "نعم" : "", سبب_الإنهاء: s.stopReason || "" }; }), "VehicleShifts_" + (day || "all"))}><Download size={14} /> Excel</Btn>
+              <Btn onClick={() => setSf({ id: uid(), vehicleId: "", riderId: "", date: day, label: "صباحي", start: "08:00", end: "16:00", odoStart: "", odoEnd: "" })}><Plus size={14} /> {t("شفت جديد", "New shift")}</Btn>
+            </div>
           </div>
           <div className="overflow-x-auto"><table className="w-full">
             <thead className="bg-slate-50"><tr><th className={th}>{t("الشفت", "Shift")}</th><th className={th}>{t("السيارة", "Vehicle")}</th><th className={th}>{t("المندوب", "Rider")}</th><th className={th}>{t("الحالة", "Status")}</th><th className={th}>{t("العداد", "Odometer")}</th><th className={th}>{t("تنبيهات", "Alerts")}</th><th className={th}></th></tr></thead>
