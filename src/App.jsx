@@ -2593,7 +2593,7 @@ function AttendanceTab({ company, db, save }) {
     <Card className="p-5">
       <div className="flex items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-2"><CalendarCheck size={18} /> <h3 className="font-bold text-slate-800">{t("الحضور والغياب", "Attendance")} — {cLabel(company)}</h3></div>
-        <Btn kind="ghost" size="sm" onClick={() => exportExcel(rows.map((r) => { const ex = excuseAt(r.id, r.day); return { التاريخ: r.day, المندوب: r.name, الهاتف: r.phone, ID: r.companyId || "", المنطقة: r.area || "", النوع: r.type, الحالة: r.present ? tr("حاضر") : tr("غايب"), الطلبات: r.present ? perfAt(r.id, r.day).orders : "", العذر: r.present ? "" : (ex ? excuseLabel(ex.type) : tr("بدون عذر")), ملاحظة_العذر: ex ? (ex.note || "") : "", معدل_القبول: r.type === "Full Time" ? perfAt(r.id, r.day).accept : "", ساعات_العمل: r.type === "Full Time" ? perfAt(r.id, r.day).hours : "", وقت_الشفت: (r.shiftStart || "") + (r.shiftEnd ? " - " + r.shiftEnd : ""), البنك: r.bankName || "", الحساب: r.bank || "" }; }), "Attendance_" + company + "_" + (rangeOn ? fromD + "_" + toD : date))}><Download size={14} /> Excel</Btn>
+        <Btn kind="ghost" size="sm" onClick={() => exportExcel(rows.map((r) => { const ex = excuseAt(r.id, r.day); return { التاريخ: r.day, المندوب: r.name, الهاتف: r.phone, ID: r.companyId || "", المنطقة: r.area || "", النوع: r.type, الحالة: r.present ? tr("حاضر") : tr("غايب"), الطلبات: r.present ? perfAt(r.id, r.day).orders : "", العذر: r.present ? "" : (ex ? excuseLabel(ex.type) : tr("بدون عذر")), ملاحظة_العذر: ex ? (ex.note || "") : "", معدل_القبول: r.present ? perfAt(r.id, r.day).accept : "", ساعات_العمل: r.present ? perfAt(r.id, r.day).hours : "", وقت_الشفت: (r.shiftStart || "") + (r.shiftEnd ? " - " + r.shiftEnd : ""), البنك: r.bankName || "", الحساب: r.bank || "" }; }), "Attendance_" + company + "_" + (rangeOn ? fromD + "_" + toD : date))}><Download size={14} /> Excel</Btn>
       </div>
 
       <div className="grid md:grid-cols-6 gap-2 mb-4">
@@ -2656,12 +2656,12 @@ function AttendanceTab({ company, db, save }) {
                 </td>
                 <td className="px-3 text-sm font-semibold">{r.present ? (() => { const o = perfAt(r.id, r.day).orders; const red = o < 5; return <span style={{ color: red ? "#c0341d" : "#0f9d58" }}>{o}{red ? " 🔴" : ""}</span>; })() : <span className="text-slate-300">—</span>}</td>
                 <td className="px-3">
-                  {r.type === "Full Time" ? (() => { const p = perfAt(r.id, r.day); if (!p.hours && !p.accept) return <span className="text-slate-300">—</span>; const hRed = p.hours > 0 && p.hours < HOURS_MIN; const aRed = p.accept > 0 && p.accept < ACCEPT_MIN; return (
+                  {(() => { const p = perfAt(r.id, r.day); if (!p.hours && !p.accept) return <span className="text-slate-300">—</span>; const hRed = p.hours > 0 && p.hours < HOURS_MIN; const aRed = p.accept > 0 && p.accept < ACCEPT_MIN; return (
                     <span className="text-xs font-semibold inline-flex gap-2">
                       <span style={{ color: aRed ? "#c0341d" : "#0f9d58" }} title={t("معدل القبول", "Acceptance")}>{p.accept ? p.accept + "%" : "—"}{aRed ? " 🔴" : ""}</span>
                       <span style={{ color: hRed ? "#c0341d" : "#0f9d58" }} title={t("ساعات العمل", "Hours")}>{p.hours || "—"}{t("س", "h")}{hRed ? " 🔴" : ""}</span>
                     </span>
-                  ); })() : <span className="text-slate-300">—</span>}
+                  ); })()}
                 </td>
                 <td className="px-3">
                   {r.present ? <span className="text-slate-300">—</span> : (() => { const ex = excuseAt(r.id, r.day); return ex
